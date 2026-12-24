@@ -1,0 +1,10 @@
+node_modules/
+.DS_Store
+Thumbs.db
+*.log
+.tmp*
+app/pc/host/bin/
+app/pc/host/obj/
+app/pc/dist/
+app/android/out/*.apk
+app/android/out/icon/*.png

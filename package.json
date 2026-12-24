@@ -1,0 +1,17 @@
+{
+  "name": "studydesk",
+  "version": "1.1.0",
+  "private": true,
+  "description": "学习台：离线、可插件化扩展题库的刷题工具",
+  "license": "MIT",
+  "scripts": {
+    "validate": "node tools/validate-content.mjs",
+    "build:content": "node tools/build-content.mjs",
+    "test": "node tools/test-content.mjs",
+    "preview:pc": "node tools/dev-server.mjs app/pc/web 8787",
+    "preview:mobile": "node tools/dev-server.mjs app/android/app/assets 8788"
+  },
+  "engines": {
+    "node": ">=20"
+  }
+}

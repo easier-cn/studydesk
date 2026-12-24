@@ -1,0 +1,5 @@
+- insert:
+    - id: studydesk-content
+      name: studydesk-dsh-plugin
+      config:
+        repoPath: ""

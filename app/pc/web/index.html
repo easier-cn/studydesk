@@ -1,0 +1,82 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>学习台</title>
+<link rel="icon" href="favicon.png">
+<link rel="stylesheet" href="css/app.css">
+</head>
+<body>
+<div class="app">
+  <aside class="sidebar">
+    <div class="brand">
+      <div class="logo">学</div>
+      <div class="brand-txt">
+        <div class="brand-name">学习台</div>
+        <div class="brand-sub">StudyDesk · 本地题库</div>
+      </div>
+    </div>
+
+    <div class="side-block">
+      <div class="side-label">专业</div>
+      <select id="majorSelect" class="major-select" aria-label="选择专业"></select>
+      <div class="major-intro" id="majorIntro"></div>
+    </div>
+
+    <div class="side-block">
+      <div class="side-label">课程</div>
+      <nav class="subj-nav" id="subjNav"></nav>
+    </div>
+
+    <div class="side-block side-grow">
+      <div class="side-label" id="typeLabel">题型</div>
+      <nav class="type-nav" id="typeNav"></nav>
+    </div>
+
+    <div class="side-foot">
+      <div class="side-label">进度</div>
+      <div class="foot-row">
+        <button class="mini-btn" data-act="export">导出</button>
+        <button class="mini-btn" data-act="import">导入</button>
+        <span class="zoom">
+          <button class="mini-btn" data-zoom="-1">A−</button>
+          <button class="mini-btn" data-zoom="1">A+</button>
+        </span>
+      </div>
+      <input type="file" id="importFile" accept="application/json,.json" hidden>
+      <div class="foot-row" style="margin-top:6px">
+        <button class="mini-btn" data-host="openBanks">题库文件夹</button>
+        <button class="mini-btn" data-act="reload">重载</button>
+        <button class="mini-btn" data-host="fullscreen" style="margin-left:auto">全屏</button>
+      </div>
+      <div class="foot-note" id="footNote">记录只存本机 · F11 全屏</div>
+    </div>
+  </aside>
+
+  <main class="main">
+    <header class="topbar">
+      <div class="crumb" id="crumb">学习台</div>
+      <div class="top-right" id="topRight"></div>
+    </header>
+    <section class="pane" id="pane"></section>
+  </main>
+</div>
+
+<div class="modal-mask" id="modalMask" hidden>
+  <div class="modal" role="dialog" aria-modal="true">
+    <div class="modal-title" id="modalTitle"></div>
+    <div class="modal-body" id="modalBody"></div>
+    <div class="modal-actions">
+      <button class="btn ghost" id="modalCancel">取消</button>
+      <button class="btn primary" id="modalOk">确定</button>
+    </div>
+  </div>
+</div>
+<div class="toast" id="toast" hidden></div>
+
+<script src="js/core.js"></script>
+<script src="js/loader.js"></script>
+<script src="js/ui.js"></script>
+</body>
+</html>

@@ -1,0 +1,35 @@
+{
+  "version": 1,
+  "majors": [
+    {
+      "id": "software-engineering",
+      "name": "软件工程",
+      "intro": "当前内置题库所在专业；课程数可继续通过题库插件扩展。",
+      "courses": ["focs", "math"]
+    },
+    {
+      "id": "computer-science",
+      "name": "计算机科学与技术",
+      "intro": "课程位已预留，等待贡献者通过题库插件导入。",
+      "courses": ["computer-organization"]
+    },
+    {
+      "id": "artificial-intelligence",
+      "name": "人工智能",
+      "intro": "课程位已预留，等待贡献者通过题库插件导入。",
+      "courses": ["machine-learning"]
+    },
+    {
+      "id": "data-science",
+      "name": "数据科学与大数据技术",
+      "intro": "课程位已预留，等待贡献者通过题库插件导入。",
+      "courses": ["probability"]
+    },
+    {
+      "id": "cyber-security",
+      "name": "网络空间安全",
+      "intro": "课程位已预留，等待贡献者通过题库插件导入。",
+      "courses": ["cryptography"]
+    }
+  ]
+}

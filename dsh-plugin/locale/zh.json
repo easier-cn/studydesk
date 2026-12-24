@@ -1,0 +1,7 @@
+{
+  "meta": {
+    "title": "学习台题库共创",
+    "description": "用当前配置的模型把题目文档转成题库，校验后提交 GitHub 分支，并检查更新。",
+    "detail": "docs/DETAIL.md"
+  }
+}
