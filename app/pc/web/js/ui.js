@@ -23,6 +23,42 @@
       .replace(/&/g, "&amp;").replace(/</g, "&lt;").replace(/>/g, "&gt;").replace(/"/g, "&quot;");
   }
   function fmtQ(s) { return esc(s).replace(/_{3,}/g, '<span class="blank"></span>'); }
+  function renderMath(rootEl) {
+    if (!rootEl || !window.katex) return;
+    var walker = document.createTreeWalker(rootEl, 4, null, false);
+    var nodes = [];
+    var node;
+    while ((node = walker.nextNode())) nodes.push(node);
+    for (var i = 0; i < nodes.length; i++) {
+      var text = nodes[i].nodeValue;
+      if (!text || text.indexOf("$") < 0) continue;
+      var parent = nodes[i].parentNode;
+      if (!parent) continue;
+      var parts = text.split(/(\$\$[\s\S]+?\$\$|\$[^$\n]+?\$)/g);
+      if (parts.length < 2) continue;
+      var frag = document.createDocumentFragment();
+      for (var j = 0; j < parts.length; j++) {
+        var part = parts[j];
+        if (!part) continue;
+        var m = /^\$\$([\s\S]+?)\$\$$/.exec(part) || /^\$([^$\n]+?)\$$/.exec(part);
+        if (m) {
+          var span = document.createElement("span");
+          try {
+            span.innerHTML = window.katex.renderToString(m[1], {
+              throwOnError: false,
+              displayMode: part.indexOf("$$") === 0
+            });
+          } catch (e) {
+            span.textContent = part;
+          }
+          frag.appendChild(span);
+        } else {
+          frag.appendChild(document.createTextNode(part));
+        }
+      }
+      parent.replaceChild(frag, nodes[i]);
+    }
+  }
   function el(id) { return document.getElementById(id); }
   function pct(a, b) { return b ? Math.round(a / b * 100) : 0; }
   function type() { return C.typeOf(S.subjectId, S.typeKey); }
@@ -44,6 +80,7 @@
       var mask = el("modalMask");
       el("modalTitle").textContent = title;
       el("modalBody").innerHTML = body;
+      renderMath(el("modalBody"));
       el("modalOk").textContent = okText || "确定";
       mask.hidden = false;
       function done(v) {
@@ -423,6 +460,7 @@
       renderTop(crumbHtml([{ label: s.short, act: "dashboard" }, { label: t3.name, act: "groups" }, { label: "第 " + (S.result.gi + 1) + " 组 · 答案" }]), "");
       els.pane.innerHTML = viewResult();
     }
+    renderMath(els.pane);
     els.pane.scrollTop = 0;
     renderMajors();
     renderSubjects();

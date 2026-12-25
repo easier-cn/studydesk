@@ -36,6 +36,43 @@
     return esc(s).replace(/_{3,}/g, '<span class="blank"></span>');
   }
 
+  function renderMath(rootEl) {
+    if (!rootEl || !window.katex) return;
+    var walker = document.createTreeWalker(rootEl, 4, null, false);
+    var nodes = [];
+    var node;
+    while ((node = walker.nextNode())) nodes.push(node);
+    for (var i = 0; i < nodes.length; i++) {
+      var text = nodes[i].nodeValue;
+      if (!text || text.indexOf("$") < 0) continue;
+      var parent = nodes[i].parentNode;
+      if (!parent) continue;
+      var parts = text.split(/(\$\$[\s\S]+?\$\$|\$[^$\n]+?\$)/g);
+      if (parts.length < 2) continue;
+      var frag = document.createDocumentFragment();
+      for (var j = 0; j < parts.length; j++) {
+        var part = parts[j];
+        if (!part) continue;
+        var m = /^\$\$([\s\S]+?)\$\$$/.exec(part) || /^\$([^$\n]+?)\$$/.exec(part);
+        if (m) {
+          var span = document.createElement("span");
+          try {
+            span.innerHTML = window.katex.renderToString(m[1], {
+              throwOnError: false,
+              displayMode: part.indexOf("$$") === 0
+            });
+          } catch (e) {
+            span.textContent = part;
+          }
+          frag.appendChild(span);
+        } else {
+          frag.appendChild(document.createTextNode(part));
+        }
+      }
+      parent.replaceChild(frag, nodes[i]);
+    }
+  }
+
   function subject() { return S.subjectId ? C.get(S.subjectId) : null; }
   function subjectsForMajor(majorId) { return majorId ? C.subjectsOfMajor(majorId) : C.list(); }
 
@@ -411,6 +448,7 @@
     else if (S.view === "quiz") html = viewQuiz();
     else if (S.view === "result") html = viewResult();
     app.innerHTML = html;
+    renderMath(app);
     app.scrollTop = 0;
     try { window.scrollTo(0, 0); } catch (e) {}
     if (S.view === "quiz") {

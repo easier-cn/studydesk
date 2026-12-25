@@ -562,12 +562,93 @@ window.QB_FOCS.essay = [
 
 /* banks/math/meta.js */
 
-/* 数学分析：预留科目位。
-   接入步骤：
-   1) 在 banks/math/ 下放题库文件（同 focs 的格式：window.QB_MATH.<typeKey> = [ ... ]）；
-   2) 在本文件的 files 数组里按顺序列上这些文件；
-   3) 删掉 pending: true 这一行（或改成 false），保存重启即可，界面会自动出现入口。
-   题型可以自己加：types 里新增一项，key 与题库文件的 window.QB_MATH.<key> 对应即可。 */
+/* 数学分析：工科数学分析（一）题库（旧版工科数分刷题 App 转换）
+   9 套期末真题 + 3 套模拟卷，共 179 题，按学习台题库格式接入；
+  公式沿用原文的 $...$ 写法，PC 与 Android 由离线 KaTeX 渲染。 */
+var MATH_JUDGE = (function () {
+  function grabGroup(s, i) {
+    if (s[i] !== "{") return [s[i] == null ? "" : s[i], i + 1];
+    var d = 0, j = i;
+    for (; j < s.length; j++) {
+      if (s[j] === "{") d++;
+      else if (s[j] === "}") { d--; if (d === 0) return [s.slice(i + 1, j), j + 1]; }
+    }
+    return [s.slice(i + 1), s.length];
+  }
+  function stripOuterParen(s) {
+    s = String(s).trim();
+    var guard = 0;
+    while (s.length > 2 && s[0] === "(" && s[s.length - 1] === ")" && guard++ < 20) {
+      var d = 0, ok = true;
+      for (var k = 0; k < s.length - 1; k++) {
+        if (s[k] === "(") d++;
+        else if (s[k] === ")") { d--; if (d === 0) { ok = false; break; } }
+      }
+      if (!ok) break;
+      s = s.slice(1, -1).trim();
+    }
+    return s;
+  }
+  function simplifyTex(t) {
+    var out = "", i = 0, guard = 0, g, j;
+    while (i < t.length && guard++ < 20000) {
+      if (t.substr(i, 5) === "\\frac") {
+        g = grabGroup(t, i + 5); var a = g[0]; j = g[1];
+        g = grabGroup(t, j); var b = g[0]; j = g[1];
+        out += stripOuterParen(a) + "/" + stripOuterParen(b); i = j; continue;
+      }
+      if (t.substr(i, 5) === "\\sqrt") {
+        g = grabGroup(t, i + 5);
+        out += "sqrt(" + g[0] + ")"; i = g[1]; continue;
+      }
+      out += t[i]; i++;
+    }
+    return out;
+  }
+  function canon(s) {
+    var t = String(s == null ? "" : s);
+    t = t.replace(/\$/g, "");
+    t = t.replace(/[\uFF01-\uFF5E]/g, function (c) { return String.fromCharCode(c.charCodeAt(0) - 0xFEE0); });
+    t = t.replace(/\u3000/g, " ");
+    t = t.replace(/[−–—﹣－]/g, "-");
+    t = t.replace(/[×·⋅∙]/g, "*");
+    t = t.replace(/÷/g, "/");
+    t = t.replace(/√/g, "sqrt");
+    t = t.replace(/π/g, "pi");
+    t = t.replace(/\\dfrac|\\tfrac/g, "\\frac");
+    t = t.replace(/\\(?:left|right|!|,|;|:|quad|qquad|displaystyle|limits|mathrm|text)/g, " ");
+    t = simplifyTex(t);
+    t = t.replace(/\\([a-zA-Z]+)/g, "$1");
+    t = t.replace(/\^\{/g, "^").replace(/_\{/g, "_");
+    t = t.replace(/[{}]/g, "");
+    t = t.replace(/\s+/g, "");
+    return t.toLowerCase();
+  }
+  function looseKey(s) { return canon(s).replace(/[()[\]*\/^_,;.'"`]/g, ""); }
+  function judge(item, ua, api) {
+    var u = canon(ua);
+    if (!u) return false;
+    var cands = item.a || [];
+    for (var i = 0; i < cands.length; i++) if (cands[i] && canon(cands[i]) === u) return true;
+    var ul = looseKey(ua);
+    if (ul) {
+      for (var j = 0; j < cands.length; j++) {
+        var cl = looseKey(cands[j]);
+        if (cl && cl === ul) return true;
+      }
+    }
+    var un = api.asNumber(ua);
+    if (un !== null) {
+      for (var k = 0; k < cands.length; k++) {
+        var cn = api.asNumber(cands[k]);
+        if (cn !== null && Math.abs(cn - un) < 1e-9) return true;
+      }
+    }
+    return false;
+  }
+  return judge;
+})();
+
 window.STUDY_BANKS = window.STUDY_BANKS || {};
 
 window.STUDY_BANKS.math = {
@@ -575,20 +656,1418 @@ window.STUDY_BANKS.math = {
   majorId: "software-engineering",
   name: "数学分析",
   short: "数分",
-  edition: "待接入",
+  edition: "工科数学分析（一）· 9 套真题 + 3 套模拟",
   color: "#8A5A2B",
-  pending: true,
-  intro: "科目位已预留：题库文件接入后，这个入口会像计概一样支持分组刷题、交卷看答案、重做与进度统计。",
-  files: [],
+  intro: "9 套期末真题 + 3 套模拟卷，共 179 题：填空 61、计算 46、证明 32、综合解答 34、应用 6。公式由离线 KaTeX 渲染。",
+  files: [
+  "banks/math/fill.js",
+  "banks/math/calc.js",
+  "banks/math/proof.js",
+  "banks/math/solve.js",
+  "banks/math/app.js"
+],
   types: [
-    { key: "judge", name: "判断题", badge: "判", kind: "tf", hint: "判断命题真假，交卷后看反例或证明思路" },
-    { key: "calc", name: "计算题", badge: "算", kind: "calc", hint: "极限、导数、积分只填最终结果" },
-    { key: "proof", name: "证明题", badge: "证", kind: "essay", hint: "写证明思路，交卷后对照参考答案自评" }
-  ],
+  {
+    "key": "fill",
+    "name": "填空题",
+    "badge": "填",
+    "kind": "fill",
+    "hint": "填写最终结果或结论，交卷后看答案与解析",
+    "judge": MATH_JUDGE
+  },
+  {
+    "key": "calc",
+    "name": "计算题",
+    "badge": "算",
+    "kind": "calc",
+    "hint": "只填最终结果，交卷后看步骤与答案",
+    "judge": MATH_JUDGE
+  },
+  {
+    "key": "proof",
+    "name": "证明题",
+    "badge": "证",
+    "kind": "essay",
+    "hint": "写证明思路，交卷后对照参考答案自评"
+  },
+  {
+    "key": "solve",
+    "name": "综合解答题",
+    "badge": "解",
+    "kind": "essay",
+    "hint": "写关键步骤或结论，交卷后对照参考答案自评"
+  },
+  {
+    "key": "app",
+    "name": "应用题",
+    "badge": "用",
+    "kind": "calc",
+    "hint": "只填最终结果，交卷后看应用步骤",
+    "judge": MATH_JUDGE
+  }
+],
   bank: function () {
     return window.QB_MATH || {};
   }
 };
+
+
+/* banks/math/fill.js */
+
+window.QB_MATH = window.QB_MATH || {};
+/* 数学分析 · 填空题：61 题（由旧版工科数分刷题 App 转换） */
+window.QB_MATH.fill = [
+  {
+    "q": "$\\lim\\limits_{n\\to\\infty}\\sqrt[n]{2\\sin^{2}n+\\cos^{2}n}=$ ______",
+    "a": [
+      "1",
+      "$1$"
+    ],
+    "e": "因为 $1\\le 2\\sin^2 n+\\cos^2 n\\le 2$，即 $1\\le$ 被开方数 $\\le 2$。\n对三边同取 $n$ 次算术根：$1\\le\\sqrt[n]{2\\sin^2n+\\cos^2n}\\le\\sqrt[n]{2}$。\n而 $\\lim\\limits_{n\\to\\infty}\\sqrt[n]{2}=1$，由夹逼准则得原极限为 $1$。\n易错提示：见到 $n$ 次根号先找上下界，再夹逼。\n【来源】2025A 第1题 · 数列极限"
+  },
+  {
+    "q": "函数 $f(x)=\\lim\\limits_{n\\to\\infty}\\dfrac{1+x}{1+x^{2n}}$ 的间断点是 ______，其类型为 ______。",
+    "a": [
+      "x=1,第一类",
+      "x=1，第一类",
+      "1,第一类",
+      "x=1 跳跃",
+      "x=1,跳跃",
+      "x=1;第一类",
+      "x=1第一类",
+      "$x=1$；第一类间断点（跳跃间断点）"
+    ],
+    "e": "按 $|x|$ 与 $1$ 的大小讨论 $x^{2n}$ 的极限：当 $|x|<1$ 时 $x^{2n}\\to0$，$f(x)=1+x$；当 $|x|>1$ 时 $x^{2n}\\to+\\infty$，$f(x)=0$。\n当 $x=1$ 时 $f(1)=\\dfrac{2}{2}=1$；当 $x=-1$ 时 $f(-1)=0$。\n故 $f(x)=\\begin{cases}1+x,&|x|<1\\\\ 0,&|x|>1\\\\ 1,&x=1\\\\ 0,&x=-1\\end{cases}$。\n$x=-1$ 处左极限 $0$、右极限 $0$、函数值 $0$，连续；$x=1$ 处左极限 $\\lim\\limits_{x\\to1^-}(1+x)=2$，右极限 $0$，左右极限都存在但不相等，为第一类间断点中的跳跃间断点。\n易错提示：分段函数型的“极限函数”要先写成分段表达式，再逐点查左右极限。\n【来源】2025A 第2题 · 连续与间断"
+  },
+  {
+    "q": "设 $\\begin{cases}x=t^{2}-1,\\\\ y=t^{3}-t,\\end{cases}$ 则 $\\dfrac{d^{2}y}{dx^{2}}=$ ______。",
+    "a": [
+      "(3t^2+1)/(4t^3)",
+      "(3t²+1)/(4t³)",
+      "3t^2+1/(4t^3)",
+      "(3t^2+1)/4t^3",
+      "$\\dfrac{3t^{2}+1}{4t^{3}}$"
+    ],
+    "e": "$\\dfrac{dx}{dt}=2t,\\quad\\dfrac{dy}{dt}=3t^2-1$。\n$\\dfrac{dy}{dx}=\\dfrac{3t^2-1}{2t}$。\n$\\dfrac{d^2y}{dx^2}=\\dfrac{\\dfrac{d}{dt}\\left(\\dfrac{3t^2-1}{2t}\\right)}{\\dfrac{dx}{dt}}=\\dfrac{\\dfrac{6t\\cdot2t-(3t^2-1)\\cdot2}{4t^2}}{2t}=\\dfrac{6t^2+2}{8t^3}=\\dfrac{3t^2+1}{4t^3}$。\n易错提示：二阶导数是“对 $t$ 求导后再除以 $x'(t)$”，别忘了再除一次。\n【来源】2025A 第3题 · 参数方程求导"
+  },
+  {
+    "q": "设 $y=\\arctan x$，则 $y^{(2025)}(0)=$ ______。",
+    "a": [
+      "2024!",
+      "2024！",
+      "$2024!$"
+    ],
+    "e": "$y'=\\dfrac{1}{1+x^2}$，即 $(1+x^2)y'=1$。\n两边求 $n$ 阶导并用莱布尼茨公式，令 $x=0$ 得递推式 $y^{(n+2)}(0)=-n(n+1)y^{(n)}(0)$（$n\\ge0$）。\n由 $y(0)=0,\\ y'(0)=1$ 得：偶数阶导数为 $0$；奇数阶 $y^{(2k+1)}(0)=(-1)^k(2k)!$。\n$2025=2\\times1012+1$，故 $y^{(2025)}(0)=(-1)^{1012}\\cdot2024!=2024!$。\n易错提示：记住结论：$(\\arctan x)^{(2k)}(0)=0$，$(\\arctan x)^{(2k+1)}(0)=(-1)^k(2k)!$。\n【来源】2025A 第4题 · 高阶导数"
+  },
+  {
+    "q": "反常积分 $\\int_{1}^{+\\infty}\\dfrac{\\ln x}{x^{2}}\\,dx=$ ______。",
+    "a": [
+      "1",
+      "$1$"
+    ],
+    "e": "分部积分：$\\int\\dfrac{\\ln x}{x^2}dx=-\\dfrac{\\ln x}{x}-\\dfrac1x+C$。\n故原式 $=\\left[-\\dfrac{\\ln x}{x}-\\dfrac1x\\right]_{1}^{+\\infty}=0-(0-1)=1$。\n易错提示：$\\int x^{-2}\\ln x\\,dx$ 用“对数做 $u$、幂函数做 $dv$”。\n【来源】2025A 第5题 · 反常积分"
+  },
+  {
+    "q": "曲线 $r=3\\cos\\theta$ 与 $r=1+\\cos\\theta$ 所围图形的公共部分的面积为 ______。",
+    "a": [
+      "5π/4",
+      "5pi/4",
+      "5\\pi/4",
+      "$\\dfrac{5\\pi}{4}$"
+    ],
+    "e": "由 $3\\cos\\theta=1+\\cos\\theta$ 得 $\\cos\\theta=\\dfrac12$，交点极角 $\\theta=\\pm\\dfrac{\\pi}{3}$。\n当 $|\\theta|\\le\\dfrac\\pi3$ 时 $1+\\cos\\theta\\le3\\cos\\theta$，边界取心形线；当 $\\dfrac\\pi3\\le|\\theta|\\le\\dfrac\\pi2$ 时边界取圆 $r=3\\cos\\theta$。\n$S=2\\left[\\dfrac12\\int_0^{\\pi/3}(1+\\cos\\theta)^2d\\theta+\\dfrac12\\int_{\\pi/3}^{\\pi/2}9\\cos^2\\theta\\,d\\theta\\right]$。\n$\\int_0^{\\pi/3}(1+\\cos\\theta)^2d\\theta=\\dfrac\\pi2+\\sqrt3+\\dfrac{\\sqrt3}{8}$，$\\int_{\\pi/3}^{\\pi/2}9\\cos^2\\theta\\,d\\theta=\\dfrac{3\\pi}{4}-\\dfrac{9\\sqrt3}{8}$。\n代入得 $S=2\\cdot\\dfrac{5\\pi}{8}=\\dfrac{5\\pi}{4}$。\n易错提示：极坐标求面积先画图判“谁在内、谁在外”，分段求再相加。\n【来源】2025A 第6题 · 定积分应用"
+  },
+  {
+    "q": "曲线 $y=\\int_0^x\\sqrt{\\sin t}\\,dt\\ (0\\le x\\le\\pi)$ 的弧长为 ______。",
+    "a": [
+      "4",
+      "$4$"
+    ],
+    "e": "$y'=\\sqrt{\\sin x}$，$ds=\\sqrt{1+\\sin x}\\,dx$。\n$1+\\sin x=\\left(\\sin\\dfrac x2+\\cos\\dfrac x2\\right)^2$，在 $[0,\\pi]$ 上 $\\sin\\dfrac x2+\\cos\\dfrac x2\\ge0$。\n$L=\\int_0^{\\pi}\\left(\\sin\\dfrac x2+\\cos\\dfrac x2\\right)dx=\\left[-2\\cos\\dfrac x2+2\\sin\\dfrac x2\\right]_0^{\\pi}=2-(-2)=4$。\n易错提示：$1\\pm\\sin x$ 型积分一律先化成完全平方。\n【来源】2025A 第7题 · 定积分应用"
+  },
+  {
+    "q": "$\\lim\\limits_{n\\to\\infty}\\sqrt[n]{\\sin^{2}n+2\\cos^{2}n}=$ ______",
+    "a": [
+      "1",
+      "$1$"
+    ],
+    "e": "被开方数满足 $1\\le\\sin^2n+2\\cos^2n\\le2$。\n同取 $n$ 次根：$1\\le$ 原式 $\\le\\sqrt[n]{2}\\to1$，由夹逼准则得 $1$。\n易错提示：与 A 卷同型，先夹逼再开方。\n【来源】2025B 第1题 · 数列极限"
+  },
+  {
+    "q": "函数 $f(x)=\\lim\\limits_{n\\to\\infty}\\dfrac{nx}{1+nx^{2}}$ 的间断点是 ______，其类型为 ______。",
+    "a": [
+      "x=0,第二类",
+      "x=0，第二类",
+      "0,第二类",
+      "x=0 无穷",
+      "x=0,无穷",
+      "$x=0$；第二类间断点（无穷间断点）"
+    ],
+    "e": "当 $x=0$ 时 $f(0)=0$；当 $x\\ne0$ 时 $\\dfrac{nx}{1+nx^2}=\\dfrac{x}{1/n+x^2}\\to\\dfrac1x$，即 $f(x)=\\dfrac1x\\ (x\\ne0)$。\n$\\lim\\limits_{x\\to0}f(x)=\\infty$，故 $x=0$ 是第二类间断点（无穷间断点）。\n易错提示：分子分母同除 $n$ 看极限函数，再讨论 $x=0$。\n【来源】2025B 第2题 · 连续与间断"
+  },
+  {
+    "q": "设 $x=1+t^{3},\\ y=e^{2t}$，则 $\\dfrac{d^{2}y}{dx^{2}}=$ ______。",
+    "a": [
+      "4e^(2t)(t-1)/(9t^5)",
+      "4e^{2t}(t-1)/(9t^5)",
+      "4e^2t(t-1)/(9t^5)",
+      "$\\dfrac{4e^{2t}(t-1)}{9t^{5}}$"
+    ],
+    "e": "$\\dfrac{dx}{dt}=3t^2,\\ \\dfrac{dy}{dt}=2e^{2t}$，故 $\\dfrac{dy}{dx}=\\dfrac{2e^{2t}}{3t^2}$。\n$\\dfrac{d}{dt}\\left(\\dfrac{2e^{2t}}{3t^2}\\right)=\\dfrac23\\cdot\\dfrac{2e^{2t}t^2-2te^{2t}}{t^4}=\\dfrac{4e^{2t}(t-1)}{3t^3}$。\n再除以 $\\dfrac{dx}{dt}=3t^2$：$\\dfrac{d^2y}{dx^2}=\\dfrac{4e^{2t}(t-1)}{9t^5}$。\n易错提示：商法则求导后千万别忘了再除一次 $x'(t)$。\n【来源】2025B 第3题 · 参数方程求导"
+  },
+  {
+    "q": "设 $y=\\arctan x$，则 $y^{(2026)}(0)=$ ______。",
+    "a": [
+      "0",
+      "$0$"
+    ],
+    "e": "$y=\\arctan x$ 是奇函数，其偶数阶导数仍是奇函数，在 $x=0$ 处取值为 $0$。\n（也可由递推式 $y^{(n+2)}(0)=-n(n+1)y^{(n)}(0)$ 与 $y(0)=0$ 得所有偶数阶导数为 $0$。）\n易错提示：奇函数的偶数阶导数在 0 点为 0。\n【来源】2025B 第4题 · 高阶导数"
+  },
+  {
+    "q": "反常积分 $\\int_{0}^{+\\infty}\\dfrac{x\\ln x}{(1+x^{2})^{2}}\\,dx=$ ______。",
+    "a": [
+      "0",
+      "$0$"
+    ],
+    "e": "令 $x=\\dfrac1t$，则 $dx=-\\dfrac{dt}{t^2}$，$x:0\\to+\\infty$ 对应 $t:+\\infty\\to0$。\n代入化简后原积分 $=-\\int_0^{+\\infty}\\dfrac{t\\ln t}{(1+t^2)^2}dt$，即 $I=-I$。\n故 $I=0$。\n易错提示：被积函数“形似”平移不变，用 $x=1/t$ 反演，可看出积分为自身的相反数。\n【来源】2025B 第5题 · 反常积分"
+  },
+  {
+    "q": "曲线 $y=\\ln x$ 与两直线 $y=e+1-x$ 及 $y=0$ 所围平面图形的面积为 ______。",
+    "a": [
+      "3/2",
+      "1.5",
+      "$\\dfrac32$"
+    ],
+    "e": "$y=\\ln x$ 与 $y=0$ 交于 $(1,0)$；$y=\\ln x$ 与 $y=e+1-x$ 交于 $(e,1)$；$y=e+1-x$ 与 $y=0$ 交于 $(e+1,0)$。\n图形由 $y=\\ln x\\ (1\\le x\\le e)$、直线段 $(e,1)\\to(e+1,0)$ 与 $x$ 轴围成。\n$S=\\int_1^e\\ln x\\,dx+\\dfrac12\\cdot1\\cdot1=1+\\dfrac12=\\dfrac32$。\n易错提示：先求三条曲线的交点，把图形拆成“曲边梯形 + 三角形”。\n【来源】2025B 第6题 · 定积分应用"
+  },
+  {
+    "q": "曲线 $y=\\sqrt{x}$ 及 $y=x^{2}$ 所围平面图形绕 $y$ 轴旋转所得旋转体的体积为 ______。",
+    "a": [
+      "3π/10",
+      "3pi/10",
+      "3\\pi/10",
+      "$\\dfrac{3\\pi}{10}$"
+    ],
+    "e": "两曲线交于 $(0,0),(1,1)$，在 $0<x<1$ 上 $\\sqrt x>x^2$。\n柱壳法：$V=2\\pi\\int_0^1x\\left(\\sqrt x-x^2\\right)dx=2\\pi\\left[\\dfrac25x^{5/2}-\\dfrac14x^4\\right]_0^1$。\n$=2\\pi\\left(\\dfrac25-\\dfrac14\\right)=2\\pi\\cdot\\dfrac{3}{20}=\\dfrac{3\\pi}{10}$。\n易错提示：绕 $y$ 轴且以 $y=f(x)$ 给出时，柱壳法（$2\\pi x f(x)$）通常最快。\n【来源】2025B 第7题 · 定积分应用"
+  },
+  {
+    "q": "$\\lim\\limits_{x\\to0^{+}}\\dfrac{x-\\arctan x}{(1-\\cos x)\\sin x}=$ ______",
+    "a": [
+      "2/3",
+      "$\\dfrac23$"
+    ],
+    "e": "$x-\\arctan x=\\dfrac{x^3}{3}+o(x^3)$；$(1-\\cos x)\\sin x\\sim\\dfrac{x^2}{2}\\cdot x=\\dfrac{x^3}{2}$。\n故原式 $=\\dfrac{1/3}{1/2}=\\dfrac23$。\n易错提示：$x-\\arctan x\\sim\\dfrac{x^3}{3}$ 是常用的等价无穷小。\n【来源】2024A 第1题 · 函数极限"
+  },
+  {
+    "q": "设 $f(x)=\\begin{cases}\\displaystyle\\int_{0}^{x}\\dfrac{\\sin t}{t}dt,&x\\ge0\\\\ Ax+B,&x<0\\end{cases}$ 在 $x=0$ 处可导，则 $(A,B)=$ ______",
+    "a": [
+      "(1,0)",
+      "A=1,B=0",
+      "1,0",
+      "$(1,\\,0)$"
+    ],
+    "e": "可导必连续：$f(0)=0$，右极限 $0$，左极限 $B$，故 $B=0$。\n右导数 $f'_+(0)=\\lim\\limits_{x\\to0^+}\\dfrac{\\int_0^x\\frac{\\sin t}{t}dt}{x}=\\lim\\limits_{x\\to0^+}\\dfrac{\\sin x}{x}=1$。\n左导数 $f'_-(0)=A$。可导要求左右导数相等，故 $A=1$。\n易错提示：分段点可导：先连续定 $B$，再用左右导数相等定 $A$。\n【来源】2024A 第2题 · 连续与可导"
+  },
+  {
+    "q": "设 $a,b>0$，两条曲线 $x^{2}-y^{2}=a^{2}$ 与 $xy=b$ 在交点处的切线夹角是 ______。",
+    "a": [
+      "π/2",
+      "pi/2",
+      "90°",
+      "垂直",
+      "$\\dfrac\\pi2$（两切线垂直）"
+    ],
+    "e": "对 $x^2-y^2=a^2$ 隐函数求导：$2x-2yy'=0$，得 $y'_1=\\dfrac xy$。\n对 $xy=b$ 求导：$y+xy'=0$，得 $y'_2=-\\dfrac yx$。\n$y'_1y'_2=-1$，故两切线垂直，夹角为 $\\dfrac\\pi2$。\n易错提示：两斜率乘积为 $-1$ ⇒ 夹角 $90^\\circ$。\n【来源】2024A 第3题 · 导数与切线"
+  },
+  {
+    "q": "曲线 $\\begin{cases}x=e^{t}\\cos t\\\\ y=e^{t}\\sin t\\end{cases}$ 的弧长微分是 ______。",
+    "a": [
+      "√2e^tdt",
+      "sqrt2 e^t dt",
+      "√2 e^t dt",
+      "2^(1/2)e^tdt",
+      "$ds=\\sqrt2\\,e^{t}dt$"
+    ],
+    "e": "$x'=e^t(\\cos t-\\sin t)$，$y'=e^t(\\sin t+\\cos t)$。\n$(x')^2+(y')^2=e^{2t}\\left[(\\cos t-\\sin t)^2+(\\sin t+\\cos t)^2\\right]=2e^{2t}$。\n故 $ds=\\sqrt{2}e^tdt$。\n易错提示：化简 $(x')^2+(y')^2$ 时先展开再合并平方项。\n【来源】2024A 第4题 · 定积分应用"
+  },
+  {
+    "q": "函数 $f(x)=e^{\\sin x}$ 在 $x=0$ 处带 Peano 型余项的二阶 Taylor 展开式是 ______。",
+    "a": [
+      "1+x+x^2/2+o(x^2)",
+      "1+x+1/2x^2+o(x^2)",
+      "$e^{\\sin x}=1+x+\\dfrac{x^{2}}{2}+o(x^{2})$"
+    ],
+    "e": "$e^{u}=1+u+\\dfrac{u^2}{2}+o(u^2)$，取 $u=\\sin x=x+o(x^2)$。\n$e^{\\sin x}=1+\\left(x-\\dfrac{x^3}{6}+\\cdots\\right)+\\dfrac12\\left(x+\\cdots\\right)^2+o(x^2)=1+x+\\dfrac{x^2}{2}+o(x^2)$。\n易错提示：复合展开：先展开外层，再代入内层到所需阶数。\n【来源】2024A 第5题 · 泰勒公式"
+  },
+  {
+    "q": "曲线 $y=\\sin x\\ (0\\le x\\le\\pi)$ 绕 $x$ 轴旋转一周所得旋转体的体积是 ______。",
+    "a": [
+      "π^2/2",
+      "pi^2/2",
+      "π²/2",
+      "$\\dfrac{\\pi^{2}}{2}$"
+    ],
+    "e": "$V=\\pi\\int_0^{\\pi}\\sin^2x\\,dx=\\pi\\cdot\\dfrac\\pi2=\\dfrac{\\pi^2}{2}$。\n易错提示：$\\int_0^{\\pi}\\sin^2x\\,dx=\\dfrac\\pi2$ 属于必背积分。\n【来源】2024A 第6题 · 定积分应用"
+  },
+  {
+    "q": "设 $P_n(x)$ 是 $n$ 次多项式，积分 $\\int_{0}^{+\\infty}P_n(x)e^{ax}dx$ 收敛，则 $a$ 的范围是 ______。",
+    "a": [
+      "a<0",
+      "a<0",
+      "$a<0$"
+    ],
+    "e": "当 $a\\ge0$ 时 $P_n(x)e^{ax}$ 不趋于 $0$，积分发散。\n当 $a<0$ 时，$\\int_0^{+\\infty}x^ke^{ax}dx=\\dfrac{k!}{(-a)^{k+1}}$ 均收敛，故多项式乘 $e^{ax}$ 的积分收敛。\n所以 $a<0$。\n易错提示：指数衰减（$a<0$）能压住任意多项式增长。\n【来源】2024A 第7题 · 反常积分"
+  },
+  {
+    "q": "$\\lim\\limits_{x\\to+\\infty}x\\left(e^{\\frac1x}-1\\right)=$ ______",
+    "a": [
+      "1",
+      "$1$"
+    ],
+    "e": "令 $t=\\dfrac1x\\to0^+$，则 $x\\left(e^{1/x}-1\\right)=\\dfrac{e^t-1}{t}\\to1$。\n易错提示：$e^t-1\\sim t$，换成 $t=1/x$ 一目了然。\n【来源】2024B 第1题 · 函数极限"
+  },
+  {
+    "q": "设 $f(x)=\\begin{cases}x^{\\alpha}\\ln x,&x>0\\\\ 0,&x=0\\end{cases}$ 在 $x=0$ 处右可导，则 $\\alpha$ 的范围是 ______。",
+    "a": [
+      "α>1",
+      "a>1",
+      "alpha>1",
+      "$\\alpha>1$"
+    ],
+    "e": "右导数 $f'_+(0)=\\lim\\limits_{x\\to0^+}\\dfrac{x^{\\alpha}\\ln x-0}{x}=\\lim\\limits_{x\\to0^+}x^{\\alpha-1}\\ln x$。\n当 $\\alpha-1>0$ 即 $\\alpha>1$ 时，$x^{\\alpha-1}\\ln x\\to0$，右导数存在（为 0）。\n当 $\\alpha\\le1$ 时该极限为无穷，右导数不存在。故 $\\alpha>1$。\n易错提示：$x^p\\ln x\\to0\\ (x\\to0^+)$ 对一切 $p>0$ 成立，用在这里得到 $\\alpha-1>0$。\n【来源】2024B 第2题 · 导数定义"
+  },
+  {
+    "q": "设 $a>0$，极坐标下的两条曲线 $\\rho=a(1+\\cos\\theta)$ 和 $\\rho=a(1-\\cos\\theta)$ 在交点处的切线夹角是 ______。",
+    "a": [
+      "π/2",
+      "pi/2",
+      "90°",
+      "垂直",
+      "$\\dfrac\\pi2$（互相垂直）"
+    ],
+    "e": "由 $1+\\cos\\theta=1-\\cos\\theta$ 得 $\\cos\\theta=0$，$\\theta=\\pm\\dfrac\\pi2$，交点处 $\\rho=a$。\n对 $\\rho=a(1+\\cos\\theta)$：$\\dfrac{dy}{dx}=\\dfrac{\\rho'\\sin\\theta+\\rho\\cos\\theta}{\\rho'\\cos\\theta-\\rho\\sin\\theta}$，在 $\\theta=\\dfrac\\pi2$ 处 $\\rho'=-a$，得斜率 $1$。\n对 $\\rho=a(1-\\cos\\theta)$：在 $\\theta=\\dfrac\\pi2$ 处 $\\rho'=a$，得斜率 $-1$。\n两斜率乘积为 $-1$，故夹角为 $\\dfrac\\pi2$。\n易错提示：极坐标切线斜率公式 $\\dfrac{\\rho'\\sin\\theta+\\rho\\cos\\theta}{\\rho'\\cos\\theta-\\rho\\sin\\theta}$ 要背熟。\n【来源】2024B 第3题 · 导数与切线"
+  },
+  {
+    "q": "曲线 $\\arctan\\dfrac yx=\\ln\\sqrt{x^{2}+y^{2}}$ 的弧长微分是 ______。",
+    "a": [
+      "√2(xdy-ydx)/√(x^2+y^2)",
+      "√2√(x^2+y^2)dθ",
+      "$ds=\\dfrac{\\sqrt2\\,(x\\,dy-y\\,dx)}{\\sqrt{x^{2}+y^{2}}}=\\sqrt2\\sqrt{x^{2}+y^{2}}\\,d\\theta$"
+    ],
+    "e": "令 $x=r\\cos\\theta,\\ y=r\\sin\\theta$，则 $\\arctan\\dfrac yx=\\theta$，$\\ln\\sqrt{x^2+y^2}=\\ln r$，方程化为 $\\theta=\\ln r$，即 $r=e^{\\theta}$（对数螺线）。\n$ds=\\sqrt{r^2+(r')^2}\\,d\\theta=\\sqrt{e^{2\\theta}+e^{2\\theta}}\\,d\\theta=\\sqrt2e^{\\theta}d\\theta=\\sqrt2 r\\,d\\theta$。\n又 $d\\theta=\\dfrac{xdy-ydx}{x^2+y^2}$，故 $ds=\\dfrac{\\sqrt2(xdy-ydx)}{\\sqrt{x^2+y^2}}$。\n易错提示：先把方程的几何含义翻译出来（角度 = 对数半径 ⇒ 对数螺线），再套极坐标弧长公式。\n【来源】2024B 第4题 · 定积分应用"
+  },
+  {
+    "q": "函数 $f(x)=\\ln(\\cos x)$ 在 $x=0$ 处带 Peano 型余项的二阶 Taylor 展开式是 ______。",
+    "a": [
+      "-x^2/2+o(x^2)",
+      "-1/2x^2+o(x^2)",
+      "$\\ln(\\cos x)=-\\dfrac{x^{2}}{2}+o(x^{2})$"
+    ],
+    "e": "$\\cos x=1-\\dfrac{x^2}{2}+o(x^2)$，$\\ln(1+u)=u+o(u)$。\n$\\ln(\\cos x)=\\ln\\left[1+\\left(-\\dfrac{x^2}{2}+o(x^2)\\right)\\right]=-\\dfrac{x^2}{2}+o(x^2)$。\n易错提示：$\\ln(1+u)$ 只能展开到 $u$ 的一阶，因为 $u$ 本身已是 $x^2$ 阶。\n【来源】2024B 第5题 · 泰勒公式"
+  },
+  {
+    "q": "曲线 $y=\\cos x\\ \\left(0\\le x\\le\\dfrac\\pi2\\right)$ 绕 $y$ 轴旋转一周所得旋转体的体积是 ______。",
+    "a": [
+      "π^2-2π",
+      "pi^2-2pi",
+      "π²-2π",
+      "$\\pi^{2}-2\\pi$"
+    ],
+    "e": "柱壳法：$V=2\\pi\\int_0^{\\pi/2}x\\cos x\\,dx$。\n$\\int x\\cos x\\,dx=x\\sin x+\\cos x$，故 $V=2\\pi\\left[x\\sin x+\\cos x\\right]_0^{\\pi/2}=2\\pi\\left(\\dfrac\\pi2-1\\right)=\\pi^2-2\\pi$。\n易错提示：绕 $y$ 轴、函数以 $y=f(x)$ 给出，用柱壳法 $2\\pi\\int x f(x)dx$。\n【来源】2024B 第6题 · 定积分应用"
+  },
+  {
+    "q": "若积分 $\\int_{0}^{1}\\dfrac{1}{x^{a}\\ln x}\\,dx$ 收敛，则 $a$ 的范围是 ______。",
+    "a": [
+      "不存在",
+      "无解",
+      "空集",
+      "∅",
+      "没有",
+      "不存在这样的 $a$（空集 $\\varnothing$）"
+    ],
+    "e": "看 $x\\to1^-$：$\\ln x\\sim x-1$，故被积函数 $\\sim\\dfrac{1}{x-1}\\to-\\infty$，而 $\\int\\dfrac{dx}{x-1}$ 在 $x=1$ 处发散。\n因此无论 $a$ 取何值，积分都在 $x=1$ 处发散（与 $a$ 无关）。\n故不存在使积分收敛的 $a$，答案为 $\\varnothing$。\n易错提示：端点 $x=1$ 是 $\\ln x$ 的零点，是真正的“奇点”，$x^a$ 在 $x=1$ 附近毫无作用。\n【来源】2024B 第7题 · 反常积分"
+  },
+  {
+    "q": "$\\lim\\limits_{x\\to a}f(x)=A$ 的 $\\varepsilon-\\delta$ 定义是 ______。",
+    "a": [
+      "∀ε>0,∃δ>0,0<|x-a|<δ,|f(x)-A|<ε",
+      "$\\forall\\varepsilon>0,\\ \\exists\\delta>0$，当 $0<|x-a|<\\delta$ 时，有 $|f(x)-A|<\\varepsilon$"
+    ],
+    "e": "标准叙述：$\\forall\\varepsilon>0$，$\\exists\\delta>0$，使得当 $0<|x-a|<\\delta$ 时，恒有 $|f(x)-A|<\\varepsilon$。\n要点：$\\varepsilon$ 任意、$\\delta$ 依赖于 $\\varepsilon$；$0<|x-a|$ 表示去心邻域。\n易错提示：写定义时四个要素不要漏：任意 $\\varepsilon$、存在 $\\delta$、去心邻域、$|f(x)-A|<\\varepsilon$。\n【来源】2023A 第1题 · 极限定义"
+  },
+  {
+    "q": "设 $y=\\cos^{2}x$，则 $d^{(2023)}y=$ ______。",
+    "a": [
+      "2^2022sin2xdx^2023",
+      "2^{2022}sin2x dx^2023",
+      "$2^{2022}\\sin 2x\\,dx^{2023}$"
+    ],
+    "e": "$y=\\dfrac{1+\\cos2x}{2}$，故 $y^{(n)}=\\dfrac12\\cdot2^{n}\\cos\\left(2x+\\dfrac{n\\pi}{2}\\right)\\ (n\\ge1)$。\n取 $n=2023$：$y^{(2023)}=2^{2022}\\cos\\left(2x+\\dfrac{2023\\pi}{2}\\right)=2^{2022}\\sin2x$。\n故 $d^{(2023)}y=2^{2022}\\sin2x\\,dx^{2023}$。\n易错提示：先降幂 $\\cos^2x=\\dfrac{1+\\cos2x}{2}$，再用 $(\\cos ax)^{(n)}=a^n\\cos\\left(ax+\\dfrac{n\\pi}{2}\\right)$。\n【来源】2023A 第2题 · 高阶导数"
+  },
+  {
+    "q": "求曲线 $r=2(1+\\cos\\theta)$ 在 $\\theta=\\dfrac\\pi6$ 处的切线方程 ______。",
+    "a": [
+      "x+y=(5+3√3)/2",
+      "y=-x+(5+3√3)/2",
+      "$x+y=\\dfrac{5+3\\sqrt3}{2}$（即 $y=-x+\\dfrac{5+3\\sqrt3}{2}$）"
+    ],
+    "e": "切点：$r=2+\\sqrt3$，$x=r\\cos\\theta=\\sqrt3+\\dfrac32$，$y=r\\sin\\theta=1+\\dfrac{\\sqrt3}{2}$。\n$r'=-2\\sin\\theta$，极坐标斜率 $\\dfrac{dy}{dx}=\\dfrac{r'\\sin\\theta+r\\cos\\theta}{r'\\cos\\theta-r\\sin\\theta}=\\dfrac{\\cos\\theta+\\cos2\\theta}{-\\sin\\theta(1+2\\cos\\theta)}$，代入 $\\theta=\\dfrac\\pi6$ 得斜率 $-1$。\n切线：$y-\\left(1+\\dfrac{\\sqrt3}{2}\\right)=-\\left(x-\\sqrt3-\\dfrac32\\right)$，整理得 $x+y=\\dfrac{5+3\\sqrt3}{2}$。\n易错提示：极坐标切线：先算切点，再用 $\\dfrac{\\rho'\\sin\\theta+\\rho\\cos\\theta}{\\rho'\\cos\\theta-\\rho\\sin\\theta}$。\n【来源】2023A 第3题 · 导数与切线"
+  },
+  {
+    "q": "已知 $f(x)=\\int_{0}^{1}t^{x}\\ln t\\,dt,\\ x>0$，则 $f(x)$ 的表达式为 ______。",
+    "a": [
+      "-1/(x+1)^2",
+      "$f(x)=-\\dfrac{1}{(x+1)^{2}}$"
+    ],
+    "e": "$\\int_0^1t^xdt=\\dfrac{1}{x+1}$，且 $\\dfrac{\\partial}{\\partial x}t^x=t^x\\ln t$。\n积分与求导可交换：$f(x)=\\dfrac{d}{dx}\\left(\\dfrac{1}{x+1}\\right)=-\\dfrac{1}{(x+1)^2}$。\n易错提示：“积分号下求导”：$t^x\\ln t$ 正是 $t^x$ 对 $x$ 的导数。\n【来源】2023A 第4题 · 含参积分"
+  },
+  {
+    "q": "函数 $y=x+2\\sin x$ 在 $\\left[\\dfrac\\pi2,\\pi\\right]$ 上的最大值为 ______。",
+    "a": [
+      "2π/3+√3",
+      "2pi/3+sqrt3",
+      "$\\dfrac{2\\pi}{3}+\\sqrt3$"
+    ],
+    "e": "$y'=1+2\\cos x=0\\Rightarrow\\cos x=-\\dfrac12\\Rightarrow x=\\dfrac{2\\pi}{3}$。\n$y\\left(\\dfrac{2\\pi}{3}\\right)=\\dfrac{2\\pi}{3}+\\sqrt3$；端点 $y\\left(\\dfrac\\pi2\\right)=2+\\dfrac\\pi2$，$y(\\pi)=\\pi$。\n比较得最大值 $\\dfrac{2\\pi}{3}+\\sqrt3\\approx3.83$。\n易错提示：闭区间最值：内部驻点与两个端点都要算。\n【来源】2023A 第5题 · 最值"
+  },
+  {
+    "q": "$\\lim\\limits_{x\\to a}f(x)=+\\infty$ 的 $\\varepsilon-X$（即 $G-\\delta$）定义是 ______。",
+    "a": [
+      "∀G>0,∃δ>0,0<|x-a|<δ,f(x)>G",
+      "∀ε>0,∃X>0,0<|x-a|<X,f(x)>ε",
+      "$\\forall G>0,\\ \\exists\\delta>0$，当 $0<|x-a|<\\delta$ 时，有 $f(x)>G$（官方答案用 $\\varepsilon$、$X$ 记两个量：$\\forall\\varepsilon>0,\\exists X>0$，$0<|x-a|<X$ 时 $f(x)>\\varepsilon$）"
+    ],
+    "e": "标准写法：$\\forall G>0$，$\\exists\\delta>0$，使得当 $0<|x-a|<\\delta$ 时，$f(x)>G$。\n官方答案写作：对于 $\\forall\\varepsilon>0$，$\\exists X>0$，使得当 $0<|x-a|<X$ 时，有 $f(x)>\\varepsilon$（字母记法不同，含义相同）。\n易错提示：“极限为 $+\\infty$”只需管“下界”，所以是“任意大 $G$ ⇒ 函数值超过 $G$”。\n【来源】2023B 第1题 · 极限定义"
+  },
+  {
+    "q": "设 $y=\\sin^{2}x$，则 $d^{(2023)}y=$ ______。",
+    "a": [
+      "-2^2022sin2xdx^2023",
+      "-2^{2022}sin2x dx^2023",
+      "$-2^{2022}\\sin2x\\,dx^{2023}$"
+    ],
+    "e": "$y=\\dfrac{1-\\cos2x}{2}$，$y^{(n)}=-\\dfrac12\\cdot2^n\\cos\\left(2x+\\dfrac{n\\pi}{2}\\right)$。\n$n=2023$ 时 $\\cos\\left(2x+\\dfrac{2023\\pi}{2}\\right)=\\sin2x$，故 $y^{(2023)}=-2^{2022}\\sin2x$。\n易错提示：与 A 卷同型：先降幂再套 $(\\cos ax)^{(n)}$ 公式。\n【来源】2023B 第2题 · 高阶导数"
+  },
+  {
+    "q": "曲线 $\\begin{cases}x=\\cos^{3}t\\\\ y=\\sin^{3}t\\end{cases}$ 上对应于 $t=\\dfrac\\pi6$ 点处的法线方程是 ______。",
+    "a": [
+      "y=√3x-1",
+      "y=sqrt3x-1",
+      "$y=\\sqrt3x-1$"
+    ],
+    "e": "点：$x=\\left(\\dfrac{\\sqrt3}{2}\\right)^3=\\dfrac{3\\sqrt3}{8}$，$y=\\dfrac18$。\n$\\dfrac{dy}{dx}=\\dfrac{3\\sin^2t\\cos t}{-3\\cos^2t\\sin t}=-\\tan t$，在 $t=\\dfrac\\pi6$ 处切线斜率 $-\\dfrac{1}{\\sqrt3}$，法线斜率 $\\sqrt3$。\n法线：$y-\\dfrac18=\\sqrt3\\left(x-\\dfrac{3\\sqrt3}{8}\\right)$，即 $y=\\sqrt3x-1$。\n易错提示：法线斜率是切线斜率的负倒数，最后整理成 $y=kx+b$。\n【来源】2023B 第3题 · 导数与切线"
+  },
+  {
+    "q": "无穷积分 $\\int_{2}^{+\\infty}\\dfrac{1}{x^{2}-1}\\,dx=$ ______。",
+    "a": [
+      "(1/2)ln3",
+      "ln3/2",
+      "0.5ln3",
+      "$\\dfrac12\\ln3$"
+    ],
+    "e": "$\\dfrac{1}{x^2-1}=\\dfrac12\\left(\\dfrac{1}{x-1}-\\dfrac{1}{x+1}\\right)$，原函数 $\\dfrac12\\ln\\dfrac{x-1}{x+1}$。\n原式 $=\\dfrac12\\left[\\ln\\dfrac{x-1}{x+1}\\right]_2^{+\\infty}=\\dfrac12\\left(0-\\ln\\dfrac13\\right)=\\dfrac12\\ln3$。\n易错提示：拆成部分分式后，$x\\to\\infty$ 时对数项为 0，只剩下限代入。\n【来源】2023B 第4题 · 反常积分"
+  },
+  {
+    "q": "函数 $y=x+2\\cos x$ 在 $\\left[0,\\dfrac\\pi2\\right]$ 上的最大值为 ______。",
+    "a": [
+      "π/6+√3",
+      "pi/6+sqrt3",
+      "$\\dfrac\\pi6+\\sqrt3$"
+    ],
+    "e": "$y'=1-2\\sin x=0\\Rightarrow x=\\dfrac\\pi6$。\n$y\\left(\\dfrac\\pi6\\right)=\\dfrac\\pi6+\\sqrt3\\approx2.26$；端点 $y(0)=2$，$y\\left(\\dfrac\\pi2\\right)=\\dfrac\\pi2\\approx1.57$。\n故最大值 $\\dfrac\\pi6+\\sqrt3$。\n易错提示：驻点 + 端点三处比较，别漏端点。\n【来源】2023B 第5题 · 最值"
+  },
+  {
+    "q": "函数极限 $\\lim\\limits_{x\\to x_0}f(x)=-\\infty$ 的 $G-\\delta$ 定义是 ______。",
+    "a": [
+      "∀G>0,∃δ>0,0<|x-x0|<δ,f(x)<-G",
+      "$\\forall G>0,\\ \\exists\\delta>0$，当 $0<|x-x_0|<\\delta$ 时，有 $f(x)<-G$"
+    ],
+    "e": "标准写法：$\\forall G>0$，$\\exists\\delta>0$，使得当 $0<|x-x_0|<\\delta$ 时，$f(x)<-G$。\n含义：$f(x)$ 可以任意“负”，即对任意大的正数 $G$，$f(x)$ 都能小于 $-G$。\n易错提示：负无穷只需“上界”$<-G$，与正无穷的 $>G$ 对称记忆。\n【来源】2022A 第1题 · 极限定义"
+  },
+  {
+    "q": "设 $a>b>0$，则 $\\arctan a-\\arctan b,\\ \\dfrac{a-b}{1+a^{2}},\\ \\dfrac{a-b}{1+b^{2}}$ 的从小到大的严格不等式的顺序是 ______。",
+    "a": [
+      "(a-b)/(1+a^2)<arctana-arctanb<(a-b)/(1+b^2)",
+      "$\\dfrac{a-b}{1+a^{2}}<\\arctan a-\\arctan b<\\dfrac{a-b}{1+b^{2}}$"
+    ],
+    "e": "对 $\\arctan x$ 在 $[b,a]$ 上用拉格朗日中值定理：$\\arctan a-\\arctan b=\\dfrac{a-b}{1+\\xi^2}$，$\\xi\\in(b,a)$。\n$\\dfrac{1}{1+x^2}$ 递减，故 $\\dfrac{1}{1+a^2}<\\dfrac1{1+\\xi^2}<\\dfrac1{1+b^2}$。\n两边乘 $a-b>0$ 即得所证顺序。\n易错提示：看到“两个同名函数值之差 + $\\dfrac{a-b}{1+a^2}$ 型”，立刻想到拉格朗日中值定理。\n【来源】2022A 第2题 · 中值定理"
+  },
+  {
+    "q": "设 $y=x^{2}e^{2x}$，则 $d^{(n)}y=$ ______。",
+    "a": [
+      "2^(n-2)e^(2x)[4x^2+4nx+n(n-1)]dx^n",
+      "$2^{n-2}e^{2x}\\left[4x^{2}+4nx+n(n-1)\\right]dx^{n}$"
+    ],
+    "e": "莱布尼茨公式：$(x^2e^{2x})^{(n)}=x^2\\cdot2^ne^{2x}+n\\cdot2x\\cdot2^{n-1}e^{2x}+\\dfrac{n(n-1)}{2}\\cdot2\\cdot2^{n-2}e^{2x}$。\n整理：$e^{2x}\\left[2^nx^2+n2^nx+n(n-1)2^{n-2}\\right]=2^{n-2}e^{2x}\\left[4x^2+4nx+n(n-1)\\right]$。\n故 $d^{(n)}y=2^{n-2}e^{2x}\\left[4x^2+4nx+n(n-1)\\right]dx^n$。\n易错提示：$x^2$ 只有三阶以内非零，莱布尼茨公式只剩三项。\n【来源】2022A 第3题 · 高阶导数"
+  },
+  {
+    "q": "设 $f(x)=e^{-x^{2}}\\sin x+\\cos^{4}x+\\int_{\\frac\\pi2}^{\\pi}f(x)\\,dx$，则 $f(x)=$ ______。",
+    "a": [
+      "e^(-x^2)sinx+cos^4x+C",
+      "$f(x)=e^{-x^{2}}\\sin x+\\cos^{4}x+\\dfrac{\\int_{\\pi/2}^{\\pi}\\left(e^{-t^{2}}\\sin t+\\cos^{4}t\\right)dt}{1-\\frac\\pi2}$"
+    ],
+    "e": "记常数 $C=\\int_{\\pi/2}^{\\pi}f(x)dx$，则 $f(x)=e^{-x^{2}}\\sin x+\\cos^4x+C$。\n在 $\\left[\\dfrac\\pi2,\\pi\\right]$ 上积分：$C=\\int_{\\pi/2}^{\\pi}\\left(e^{-t^2}\\sin t+\\cos^4t\\right)dt+C\\cdot\\dfrac\\pi2$。\n故 $C\\left(1-\\dfrac\\pi2\\right)=\\int_{\\pi/2}^{\\pi}\\left(e^{-t^2}\\sin t+\\cos^4t\\right)dt$，即 $C=\\dfrac{\\int_{\\pi/2}^{\\pi}\\left(e^{-t^{2}}\\sin t+\\cos^{4}t\\right)dt}{1-\\frac\\pi2}$。\n（其中 $\\int_{\\pi/2}^{\\pi}\\cos^4tdt=\\dfrac{3\\pi}{16}$，$e^{-t^2}\\sin t$ 的原函数无初等表达，故保留积分号。）\n易错提示：含“自身定积分”的方程，先把积分记为常数 $C$，再回到积分号里解 $C$。\n【来源】2022A 第4题 · 定积分"
+  },
+  {
+    "q": "反常积分 $\\int_{-\\infty}^{0}\\dfrac{xe^{-x}}{\\left(1+e^{-x}\\right)^{2}}\\,dx=$ ______。",
+    "a": [
+      "-ln2",
+      "-ln(2)",
+      "$-\\ln2$"
+    ],
+    "e": "令 $u=e^{-x}$，$x=-\\ln u$，$dx=-\\dfrac{du}{u}$，$x:-\\infty\\to0$ 对应 $u:+\\infty\\to1$。\n原式 $=\\int_{1}^{+\\infty}\\dfrac{-\\ln u}{(1+u)^2}du=-\\int_1^{+\\infty}\\dfrac{\\ln u}{(1+u)^2}du$。\n$\\int_1^{+\\infty}\\dfrac{\\ln u}{(1+u)^2}du=\\left[-\\dfrac{\\ln u}{1+u}\\right]_1^{+\\infty}+\\int_1^{+\\infty}\\dfrac{du}{u(1+u)}=\\left[\\ln\\dfrac{u}{1+u}\\right]_1^{+\\infty}=\\ln2$。\n故原式 $=-\\ln2$。\n易错提示：先换元把 $e^{-x}$ 变成一个变量，再用分部积分处理 $\\ln u$。\n【来源】2022A 第5题 · 反常积分"
+  },
+  {
+    "q": "$\\lim\\limits_{x\\to0}\\dfrac{1-\\cos x}{x\\sin x}=$ ______",
+    "a": [
+      "1/2",
+      "0.5",
+      "\\frac{1}{2}",
+      "二分之一",
+      "$\\dfrac12$"
+    ],
+    "e": "当 $x\\to0$ 时，$1-\\cos x\\sim\\dfrac{x^{2}}{2}$，$\\sin x\\sim x$。\n故分母 $x\\sin x\\sim x^{2}$，原式 $=\\dfrac{x^{2}/2}{x^{2}}=\\dfrac12$。\n易错提示：等价无穷小替换只在乘除因子中成立；本题整体是 $\\dfrac{0}{0}$ 型，分子分母都用等价无穷小最省事。\n【来源】MOCK1 第1题 · 函数极限"
+  },
+  {
+    "q": "设 $y=x^{x}\\ (x>0)$，则 $y'|_{x=1}=$ ______",
+    "a": [
+      "1",
+      "$1$"
+    ],
+    "e": "两边取对数：$\\ln y=x\\ln x$。\n对 $x$ 求导：$\\dfrac{y'}{y}=\\ln x+1$，故 $y'=x^{x}(\\ln x+1)$。\n代入 $x=1$：$y'=1^{1}(0+1)=1$。\n易错提示：幂指函数 $u^{v}$ 一律先取对数（或写成 $e^{v\\ln u}$）再求导，不要套幂函数公式。\n【来源】MOCK1 第2题 · 导数与切线"
+  },
+  {
+    "q": "$\\int_{0}^{\\pi/2}\\sin^{2}x\\,\\mathrm{d}x=$ ______",
+    "a": [
+      "pi/4",
+      "π/4",
+      "\\pi/4",
+      "0.785",
+      "$\\dfrac{\\pi}{4}$"
+    ],
+    "e": "用半角公式 $\\sin^{2}x=\\dfrac{1-\\cos2x}{2}$。\n$\\int_{0}^{\\pi/2}\\dfrac{1-\\cos2x}{2}\\mathrm{d}x=\\dfrac12\\left[x-\\dfrac{\\sin2x}{2}\\right]_{0}^{\\pi/2}=\\dfrac12\\cdot\\dfrac{\\pi}{2}=\\dfrac{\\pi}{4}$。\n易错提示：顺带记住 $\\int_{0}^{\\pi/2}\\sin^{2}x\\,\\mathrm{d}x=\\int_{0}^{\\pi/2}\\cos^{2}x\\,\\mathrm{d}x=\\dfrac{\\pi}{4}$，考试常用。\n【来源】MOCK1 第3题 · 定积分"
+  },
+  {
+    "q": "曲线 $y=x^{3}-3x$ 的拐点是 ______",
+    "a": [
+      "(0,0)",
+      "0,0",
+      "x=0,y=0",
+      "(0，0)",
+      "$(0,\\,0)$"
+    ],
+    "e": "$y'=3x^{2}-3$，$y''=6x$。\n$y''=0$ 得 $x=0$；$x<0$ 时 $y''<0$，$x>0$ 时 $y''>0$，凹凸性改变。\n故拐点为 $(0,0)$。\n易错提示：驻点 $x=\\pm1$ 是极值点，不是拐点；拐点要由 $y''$ 变号判定。\n【来源】MOCK1 第4题 · 凹凸性"
+  },
+  {
+    "q": "$\\int_{1}^{+\\infty}\\dfrac{\\mathrm{d}x}{x^{2}}=$ ______",
+    "a": [
+      "1",
+      "$1$"
+    ],
+    "e": "按定义：$\\lim\\limits_{b\\to+\\infty}\\int_{1}^{b}x^{-2}\\,\\mathrm{d}x=\\lim\\limits_{b\\to+\\infty}\\left[-\\dfrac1x\\right]_{1}^{b}$。\n$=\\lim\\limits_{b\\to+\\infty}\\left(1-\\dfrac1b\\right)=1$。\n易错提示：$\\int_{1}^{+\\infty}x^{-p}\\,\\mathrm{d}x$ 当 $p>1$ 收敛、$p\\le1$ 发散，这是最常用的比较基准。\n【来源】MOCK1 第5题 · 反常积分"
+  },
+  {
+    "q": "$f(x)=\\dfrac{x}{1+x^{2}}$ 在 $[0,2]$ 上的最大值为 ______",
+    "a": [
+      "1/2",
+      "0.5",
+      "\\frac{1}{2}",
+      "$\\dfrac12$"
+    ],
+    "e": "$f'(x)=\\dfrac{1+x^{2}-2x^{2}}{(1+x^{2})^{2}}=\\dfrac{1-x^{2}}{(1+x^{2})^{2}}$，驻点 $x=1$。\n$f(0)=0$，$f(1)=\\dfrac12$，$f(2)=\\dfrac25$。\n最大值为 $\\dfrac12$（在 $x=1$ 处取得）。\n易错提示：闭区间上求最值要比较三类点：驻点、不可导点、端点。\n【来源】MOCK1 第6题 · 最值"
+  },
+  {
+    "q": "$\\lim\\limits_{n\\to\\infty}n\\left(\\sqrt{n^{2}+1}-n\\right)=$ ______",
+    "a": [
+      "1/2",
+      "0.5",
+      "\\frac{1}{2}",
+      "$\\dfrac12$"
+    ],
+    "e": "有理化分子：$\\sqrt{n^{2}+1}-n=\\dfrac{1}{\\sqrt{n^{2}+1}+n}$。\n故 $n(\\sqrt{n^{2}+1}-n)=\\dfrac{n}{\\sqrt{n^{2}+1}+n}=\\dfrac{1}{\\sqrt{1+\\frac{1}{n^{2}}}+1}\\to\\dfrac12$。\n易错提示：$\\infty-\\infty$ 型带根号，先有理化；分子分母同除最高次幂后极限一目了然。\n【来源】MOCK2 第1题 · 数列极限"
+  },
+  {
+    "q": "设 $f(x)=x|x|$，则 $f'(0)=$ ______",
+    "a": [
+      "0",
+      "$0$"
+    ],
+    "e": "$f(x)=\\begin{cases}x^{2},&x\\ge0\\\\-x^{2},&x<0\\end{cases}$。\n$f'_{-}(0)=\\lim\\limits_{x\\to0^{-}}\\dfrac{-x^{2}}{x}=0$，$f'_{+}(0)=\\lim\\limits_{x\\to0^{+}}\\dfrac{x^{2}}{x}=0$。\n左右导数相等，故 $f'(0)=0$。\n易错提示：$|x|$ 在 0 处不可导，但乘上 $x$ 后变成 $x|x|$，光滑性提高了——分段求左右导数是标准做法。\n【来源】MOCK2 第2题 · 导数定义"
+  },
+  {
+    "q": "$\\int_{-1}^{1}\\left(x^{3}\\cos x+1\\right)\\mathrm{d}x=$ ______",
+    "a": [
+      "2",
+      "$2$"
+    ],
+    "e": "$x^{3}\\cos x$ 是奇函数，在对称区间 $[-1,1]$ 上积分为 0。\n故原式 $=\\int_{-1}^{1}1\\,\\mathrm{d}x=2$。\n易错提示：对称区间先看奇偶性：奇函数积分为 0，偶函数等于 2 倍半区间积分。\n【来源】MOCK2 第3题 · 定积分性质"
+  },
+  {
+    "q": "$\\int_{0}^{1}\\dfrac{\\mathrm{d}x}{\\sqrt{x}}=$ ______",
+    "a": [
+      "2",
+      "$2$"
+    ],
+    "e": "$x=0$ 是瑕点：$\\int_{\\varepsilon}^{1}x^{-1/2}\\mathrm{d}x=\\left[2\\sqrt{x}\\right]_{\\varepsilon}^{1}=2-2\\sqrt{\\varepsilon}$。\n令 $\\varepsilon\\to0^{+}$，得 $2$。\n易错提示：$\\int_{0}^{1}x^{-p}\\mathrm{d}x$ 在 $p<1$ 时收敛，这类瑕积分收敛性与无穷区间恰好相反。\n【来源】MOCK2 第4题 · 反常积分"
+  },
+  {
+    "q": "曲线 $y=\\dfrac{x-1}{x+1}$ 的铅直渐近线为 ______，水平渐近线为 ______",
+    "a": [
+      "x=-1;y=1",
+      "x=-1,y=1",
+      "x=-1 y=1",
+      "x=-1和y=1",
+      "x=-1; y=1",
+      "$x=-1$；$y=1$"
+    ],
+    "e": "$x\\to-1$ 时 $x+1\\to0$ 而分子 $\\to-2\\ne0$，故 $x=-1$ 是铅直渐近线。\n$\\lim\\limits_{x\\to\\infty}\\dfrac{x-1}{x+1}=1$，故 $y=1$ 是水平渐近线。\n易错提示：有理函数的铅直渐近线来自分母零点（且分子不同时为零），水平渐近线看 $x\\to\\infty$ 的极限。\n【来源】MOCK2 第5题 · 极限与渐近展开"
+  },
+  {
+    "q": "设 $f(x)$ 在 $x=0$ 处连续，且 $\\lim\\limits_{x\\to0}\\dfrac{f(x)}{x}=2$，则 $f(0)=$ ______，$f'(0)=$ ______",
+    "a": [
+      "0;2",
+      "0,2",
+      "f(0)=0,f'(0)=2",
+      "0 2",
+      "0; 2",
+      "$f(0)=0$；$f'(0)=2$"
+    ],
+    "e": "由 $\\dfrac{f(x)}{x}\\to2$ 知 $f(x)=x\\left[2+o(1)\\right]\\to0$，又 $f$ 在 0 连续，故 $f(0)=0$。\n于是 $f'(0)=\\lim\\limits_{x\\to0}\\dfrac{f(x)-f(0)}{x-0}=\\lim\\limits_{x\\to0}\\dfrac{f(x)}{x}=2$。\n易错提示：「连续 + 差商有极限」是导出可导的标准组合：先由连续性定出 $f(0)$，再用导数定义。\n【来源】MOCK2 第6题 · 连续与可导"
+  },
+  {
+    "q": "$\\lim\\limits_{x\\to\\infty}\\left(1-\\dfrac{2}{x}\\right)^{x}=$ ______",
+    "a": [
+      "e^-2",
+      "1/e^2",
+      "e^(-2)",
+      "e^{-2}",
+      "$e^{-2}$"
+    ],
+    "e": "这是 $1^{\\infty}$ 型：$\\left(1-\\dfrac2x\\right)^{x}=\\left[\\left(1+\\dfrac{-2}{x}\\right)^{x/(-2)}\\right]^{-2}$。\n括号内趋于 $e$，故原式 $=e^{-2}$。\n易错提示：$1^{\\infty}$ 型也可用 $\\lim u^{v}=e^{\\lim v(u-1)}$：此处 $v(u-1)=x\\cdot\\dfrac{-2}{x}=-2$。\n【来源】MOCK3 第1题 · 函数极限"
+  },
+  {
+    "q": "设 $\\begin{cases}x=\\ln(1+t^{2})\\\\ y=\\arctan t\\end{cases}$，则 $\\left.\\dfrac{\\mathrm{d}y}{\\mathrm{d}x}\\right|_{t=1}=$ ______",
+    "a": [
+      "1/2",
+      "0.5",
+      "\\frac{1}{2}",
+      "$\\dfrac12$"
+    ],
+    "e": "$x'_t=\\dfrac{2t}{1+t^{2}}$，$y'_t=\\dfrac{1}{1+t^{2}}$。\n$\\dfrac{\\mathrm{d}y}{\\mathrm{d}x}=\\dfrac{y'_t}{x'_t}=\\dfrac{1}{2t}$，在 $t=1$ 处为 $\\dfrac12$。\n易错提示：参数方程求导就一句话：$\\dfrac{\\mathrm{d}y}{\\mathrm{d}x}=\\dfrac{\\mathrm{d}y/\\mathrm{d}t}{\\mathrm{d}x/\\mathrm{d}t}$。\n【来源】MOCK3 第2题 · 参数方程求导"
+  },
+  {
+    "q": "$\\int_{-\\pi}^{\\pi}x^{2}\\sin x\\,\\mathrm{d}x=$ ______",
+    "a": [
+      "0",
+      "$0$"
+    ],
+    "e": "$x^{2}$ 是偶函数、$\\sin x$ 是奇函数，故 $x^{2}\\sin x$ 是奇函数。\n奇函数在对称区间 $[-\\pi,\\pi]$ 上积分为 $0$。\n易错提示：别被 $x^{2}$ 迷惑：偶 $\\times$ 奇 $=$ 奇，结果仍为 0。\n【来源】MOCK3 第3题 · 定积分性质"
+  },
+  {
+    "q": "$\\int_{0}^{+\\infty}\\dfrac{\\mathrm{d}x}{1+x^{2}}=$ ______",
+    "a": [
+      "pi/2",
+      "π/2",
+      "\\pi/2",
+      "1.57",
+      "$\\dfrac{\\pi}{2}$"
+    ],
+    "e": "$\\int_{0}^{b}\\dfrac{\\mathrm{d}x}{1+x^{2}}=\\arctan b-\\arctan0=\\arctan b$。\n$\\lim\\limits_{b\\to+\\infty}\\arctan b=\\dfrac{\\pi}{2}$。\n易错提示：$\\int_{0}^{+\\infty}\\dfrac{\\mathrm{d}x}{1+x^{2}}=\\dfrac{\\pi}{2}$ 是必须记住的结论，也是判敛的比较基准。\n【来源】MOCK3 第4题 · 反常积分"
+  },
+  {
+    "q": "函数 $y=x^{3}-6x^{2}+9x$ 的极大值为 ______",
+    "a": [
+      "4",
+      "$4$"
+    ],
+    "e": "$y'=3x^{2}-12x+9=3(x-1)(x-3)$，驻点 $x=1,3$。\n$y''=6x-12$：$y''(1)=-6<0$，$x=1$ 为极大值点；$y''(3)=6>0$，$x=3$ 为极小值点。\n极大值 $y(1)=1-6+9=4$。\n易错提示：「求极大值」要注意题目可能只要值不要点，但极值点与极值都要算出来才好判断哪个是极大。\n【来源】MOCK3 第5题 · 极值判定"
+  },
+  {
+    "q": "若 $\\lim\\limits_{x\\to0}\\dfrac{\\sin3x}{kx}=1$，则 $k=$ ______",
+    "a": [
+      "3",
+      "$3$"
+    ],
+    "e": "$\\lim\\limits_{x\\to0}\\dfrac{\\sin3x}{kx}=\\dfrac{3}{k}\\lim\\limits_{x\\to0}\\dfrac{\\sin3x}{3x}=\\dfrac{3}{k}$。\n由 $\\dfrac3k=1$ 得 $k=3$。\n易错提示：用 $\\sin u\\sim u$ 时务必把 $u$ 凑齐：$\\sin3x\\sim3x$，不要写成 $\\sim x$。\n【来源】MOCK3 第6题 · 极限定义"
+  }
+];
+
+
+/* banks/math/calc.js */
+
+window.QB_MATH = window.QB_MATH || {};
+/* 数学分析 · 计算题：46 题（由旧版工科数分刷题 App 转换） */
+window.QB_MATH.calc = [
+  {
+    "q": "求极限 $\\lim\\limits_{x\\to+\\infty}\\left(\\tan\\dfrac{\\pi x}{2x+1}\\right)^{\\frac1x}$。",
+    "a": [
+      "1",
+      "e^0",
+      "$1$"
+    ],
+    "e": "记 $u=\\dfrac{\\pi x}{2x+1}=\\dfrac\\pi2-\\dfrac{\\pi}{2(2x+1)}$，于是 $\\tan u=\\cot\\dfrac{\\pi}{2(2x+1)}\\sim\\dfrac{2(2x+1)}{\\pi}=\\dfrac{4x+2}{\\pi}$。\n原式 $=\\exp\\left\\{\\dfrac1x\\ln\\tan u\\right\\}$，而 $\\dfrac1x\\ln\\dfrac{4x+2}{\\pi}=\\dfrac{\\ln(4x+2)-\\ln\\pi}{x}\\to0$。\n故原极限 $=e^{0}=1$。\n易错提示：无穷大的“底数 + 趋于 0 的指数”，先取对数，再抓主部。\n【来源】2025A 第8题 · 函数极限"
+  },
+  {
+    "q": "求不定积分 $\\int\\sqrt{x}(\\ln x)^{2}\\,dx$。",
+    "a": [
+      "(2/3)x^(3/2)ln^2x-(8/9)x^(3/2)lnx+16/27x^(3/2)+C",
+      "$\\dfrac23x^{3/2}\\ln^2x-\\dfrac89x^{3/2}\\ln x+\\dfrac{16}{27}x^{3/2}+C$"
+    ],
+    "e": "$\\int x^{1/2}\\ln^2x\\,dx=\\dfrac23x^{3/2}\\ln^2x-\\dfrac23\\int x^{3/2}\\cdot\\dfrac{2\\ln x}{x}dx=\\dfrac23x^{3/2}\\ln^2x-\\dfrac43\\int x^{1/2}\\ln x\\,dx$。\n再分部：$\\int x^{1/2}\\ln x\\,dx=\\dfrac23x^{3/2}\\ln x-\\dfrac23\\int x^{1/2}dx=\\dfrac23x^{3/2}\\ln x-\\dfrac49x^{3/2}$。\n代回得 $\\dfrac23x^{3/2}\\ln^2x-\\dfrac89x^{3/2}\\ln x+\\dfrac{16}{27}x^{3/2}+C$。\n易错提示：$\\int x^a\\ln^n x\\,dx$ 一律分部 $n$ 次，系数逐次变化，注意别丢 $C$。\n【来源】2025A 第9题 · 不定积分"
+  },
+  {
+    "q": "求定积分 $\\int_0^{\\ln2}\\sqrt{e^{x}-1}\\,dx$。",
+    "a": [
+      "2-π/2",
+      "2-pi/2",
+      "2-\\pi/2",
+      "$2-\\dfrac\\pi2$"
+    ],
+    "e": "令 $t=\\sqrt{e^x-1}$，则 $e^x=1+t^2$，$x=\\ln(1+t^2)$，$dx=\\dfrac{2t}{1+t^2}dt$。\n$x:0\\to\\ln2$ 对应 $t:0\\to1$。\n原式 $=\\int_0^1t\\cdot\\dfrac{2t}{1+t^2}dt=2\\int_0^1\\dfrac{t^2}{1+t^2}dt=2\\int_0^1\\left(1-\\dfrac{1}{1+t^2}\\right)dt$。\n$=2\\left[t-\\arctan t\\right]_0^1=2\\left(1-\\dfrac\\pi4\\right)=2-\\dfrac\\pi2$。\n易错提示：含 $\\sqrt{e^x-1}$ 时令整个根式为 $t$ 最省事，别硬凑 $e^x$。\n【来源】2025A 第10题 · 定积分"
+  },
+  {
+    "q": "求极限 $\\lim\\limits_{x\\to+\\infty}\\left(\\int_{0}^{x}e^{t^{2}}dt\\right)^{\\frac{1}{x^{2}}}$。",
+    "a": [
+      "e",
+      "$e$"
+    ],
+    "e": "记 $L=\\left(\\int_0^xe^{t^2}dt\\right)^{1/x^2}$，取对数 $\\ln L=\\dfrac{\\ln\\int_0^xe^{t^2}dt}{x^2}$（$\\dfrac{\\infty}{\\infty}$ 型）。\n洛必达法则：$\\lim\\ln L=\\lim\\dfrac{\\dfrac{e^{x^2}}{\\int_0^xe^{t^2}dt}}{2x}=\\dfrac12\\lim\\dfrac{e^{x^2}}{x\\int_0^xe^{t^2}dt}$。\n再洛必达：$=\\lim\\limits_{x\\to+\\infty}\\dfrac{xe^{x^2}}{\\int_0^xe^{t^2}dt+xe^{x^2}}=\\lim\\dfrac{e^{x^2}+2x^2e^{x^2}}{2e^{x^2}+2x^2e^{x^2}}=1$。\n故 $\\lim\\ln L=1$，$\\lim L=e$。\n易错提示：上限为 $x$ 的变限积分做分母时，反复洛必达并抓 $e^{x^2}$ 主项。\n【来源】2025B 第8题 · 函数极限"
+  },
+  {
+    "q": "求不定积分 $\\int\\dfrac{x+\\sin x}{1+\\cos x}\\,dx$。",
+    "a": [
+      "xtan(x/2)+C",
+      "x tan(x/2)+C",
+      "x*tan(x/2)+C",
+      "$x\\tan\\dfrac x2+C$"
+    ],
+    "e": "利用三角恒等式：$\\dfrac{x+\\sin x}{1+\\cos x}=\\dfrac x2\\sec^2\\dfrac x2+\\tan\\dfrac x2$。\n令 $u=\\dfrac x2$，则 $dx=2du$，积分化为 $2\\int u\\sec^2u\\,du+2\\int\\tan u\\,du$。\n$\\int u\\sec^2udu=u\\tan u+\\ln|\\cos u|$，$\\int\\tan udu=-\\ln|\\cos u|$。\n相加得原积分 $=x\\tan\\dfrac x2+C$。\n易错提示：$1+\\cos x=2\\cos^2\\dfrac x2$，把分母先降幂是这类题的关键一步。\n【来源】2025B 第9题 · 不定积分"
+  },
+  {
+    "q": "求定积分 $\\int_{0}^{2}(2x+1)\\sqrt{2x-x^{2}}\\,dx$。",
+    "a": [
+      "3π/2",
+      "3pi/2",
+      "3\\pi/2",
+      "$\\dfrac{3\\pi}{2}$"
+    ],
+    "e": "配方：$2x-x^2=1-(x-1)^2$，令 $x-1=\\sin\\theta$，$\\theta\\in\\left[-\\dfrac\\pi2,\\dfrac\\pi2\\right]$，$dx=\\cos\\theta\\,d\\theta$。\n则 $\\sqrt{2x-x^2}=\\cos\\theta$，$2x+1=2\\sin\\theta+3$。\n原式 $=\\int_{-\\pi/2}^{\\pi/2}(2\\sin\\theta+3)\\cos^2\\theta\\,d\\theta$。\n其中 $2\\sin\\theta\\cos^2\\theta$ 为奇函数积分为 $0$，$3\\cos^2\\theta$ 为偶函数，故原式 $=6\\int_0^{\\pi/2}\\cos^2\\theta\\,d\\theta=6\\cdot\\dfrac\\pi4=\\dfrac{3\\pi}{2}$。\n易错提示：对称区间先看奇偶性，能省掉一半计算。\n【来源】2025B 第10题 · 定积分"
+  },
+  {
+    "q": "求极限 $\\lim\\limits_{x\\to\\frac\\pi2}(\\tan x)^{2x-\\pi}$。",
+    "a": [
+      "1",
+      "$1$"
+    ],
+    "e": "令 $u=x-\\dfrac\\pi2\\to0$，则 $\\tan x=-\\cot u$，$2x-\\pi=2u$。\n原式 $=(-\\cot u)^{2u}=\\left|\\cot u\\right|^{2u}=\\exp\\left\\{2u\\ln|\\cot u|\\right\\}$。\n当 $u\\to0$ 时 $|\\cot u|\\sim\\dfrac1{|u|}$，$2u\\ln\\dfrac1{|u|}\\to0$。\n故原极限 $=e^0=1$。\n易错提示：底数在 $\\dfrac\\pi2$ 附近变号，取绝对值再讨论（指数为偶数倍）。\n【来源】2024A 第8题 · 函数极限"
+  },
+  {
+    "q": "设 $\\begin{cases}x=t^{2}+2t\\\\ y=t^{4}+4t\\end{cases}$，求 $\\dfrac{dy}{dx}$，$\\dfrac{d^{2}y}{dx^{2}}$。",
+    "a": [
+      "2(t^2-t+1),(2t-1)/(t+1)",
+      "$\\dfrac{dy}{dx}=2(t^{2}-t+1),\\quad\\dfrac{d^{2}y}{dx^{2}}=\\dfrac{2t-1}{t+1}$"
+    ],
+    "e": "$\\dfrac{dx}{dt}=2t+2=2(t+1)$，$\\dfrac{dy}{dt}=4t^3+4=4(t^3+1)=4(t+1)(t^2-t+1)$。\n$\\dfrac{dy}{dx}=\\dfrac{4(t+1)(t^2-t+1)}{2(t+1)}=2(t^2-t+1)$。\n$\\dfrac{d}{dt}\\left[2(t^2-t+1)\\right]=4t-2$，故 $\\dfrac{d^2y}{dx^2}=\\dfrac{4t-2}{2(t+1)}=\\dfrac{2t-1}{t+1}$。\n易错提示：$t^3+1$ 要因式分解，否则约分约不掉。\n【来源】2024A 第9题 · 参数方程求导"
+  },
+  {
+    "q": "求积分 $\\int_{0}^{\\pi}\\dfrac{x\\sin x}{1+\\cos^{2}x}\\,dx$。",
+    "a": [
+      "π^2/4",
+      "pi^2/4",
+      "π²/4",
+      "$\\dfrac{\\pi^{2}}{4}$"
+    ],
+    "e": "令 $x=\\pi-t$，得 $I=\\int_0^{\\pi}\\dfrac{(\\pi-t)\\sin t}{1+\\cos^2t}dt=\\pi\\int_0^{\\pi}\\dfrac{\\sin t}{1+\\cos^2t}dt-I$。\n故 $2I=\\pi\\int_0^{\\pi}\\dfrac{\\sin x}{1+\\cos^2x}dx=\\pi\\left[-\\arctan(\\cos x)\\right]_0^{\\pi}=\\pi\\left(\\dfrac\\pi4+\\dfrac\\pi4\\right)=\\dfrac{\\pi^2}{2}$。\n所以 $I=\\dfrac{\\pi^2}{4}$。\n易错提示：$\\int_0^{\\pi}xf(\\sin x)dx=\\dfrac\\pi2\\int_0^{\\pi}f(\\sin x)dx$ 是常用结论。\n【来源】2024A 第10题 · 定积分"
+  },
+  {
+    "q": "求极限 $\\lim\\limits_{x\\to0}\\dfrac{\\int_{0}^{x}(x-t)\\sin t\\,dt}{\\int_{0}^{x}\\ln(1+t^{2})\\,dt}$。",
+    "a": [
+      "1/2",
+      "0.5",
+      "$\\dfrac12$"
+    ],
+    "e": "分子 $=x\\int_0^x\\sin t\\,dt-\\int_0^xt\\sin t\\,dt$，用等价无穷小：$\\int_0^x\\sin t\\,dt\\sim\\dfrac{x^2}{2}$，$\\int_0^xt\\sin t\\,dt\\sim\\dfrac{x^3}{3}$。\n故分子 $\\sim x\\cdot\\dfrac{x^2}{2}-\\dfrac{x^3}{3}=\\dfrac{x^3}{6}$。\n分母：$\\ln(1+t^2)\\sim t^2$，$\\int_0^x t^2dt=\\dfrac{x^3}{3}$。\n故原式 $=\\dfrac{1/6}{1/3}=\\dfrac12$。\n易错提示：分子可先拆分再等价，也可直接两次洛必达（注意上下限函数求导）。\n【来源】2024B 第8题 · 函数极限"
+  },
+  {
+    "q": "设 $f(x)$ 三阶可导且 $f''(t)\\ne0$，$\\begin{cases}x=f'(t)\\\\ y=tf'(t)-f(t)\\end{cases}$，求 $\\dfrac{dy}{dx}$，$\\dfrac{d^{2}y}{dx^{2}}$。",
+    "a": [
+      "t,1/f''(t)",
+      "t,1/f''",
+      "$\\dfrac{dy}{dx}=t,\\qquad\\dfrac{d^{2}y}{dx^{2}}=\\dfrac{1}{f''(t)}$"
+    ],
+    "e": "$\\dfrac{dx}{dt}=f''(t)$，$\\dfrac{dy}{dt}=f'(t)+tf''(t)-f'(t)=tf''(t)$。\n$\\dfrac{dy}{dx}=\\dfrac{tf''(t)}{f''(t)}=t$。\n$\\dfrac{d^2y}{dx^2}=\\dfrac{\\dfrac{d}{dt}(t)}{\\dfrac{dx}{dt}}=\\dfrac{1}{f''(t)}$。\n易错提示：这是“曲线 $y=tf'-f$ 与 $x=f'$”的经典结构，一阶导恰为 $t$。\n【来源】2024B 第9题 · 参数方程求导"
+  },
+  {
+    "q": "求积分 $\\int_{0}^{\\pi}\\dfrac{dx}{2+\\cos x}$。",
+    "a": [
+      "π/√3",
+      "π/sqrt3",
+      "pi/√3",
+      "$\\dfrac{\\pi}{\\sqrt3}$"
+    ],
+    "e": "令 $t=\\tan\\dfrac x2$，$dx=\\dfrac{2dt}{1+t^2}$，$\\cos x=\\dfrac{1-t^2}{1+t^2}$，$x:0\\to\\pi$ 对应 $t:0\\to+\\infty$。\n由 $\\cos x=\\dfrac{1-t^2}{1+t^2}$ 得 $2+\\cos x=\\dfrac{3+t^2}{1+t^2}$，故 $\\dfrac{dx}{2+\\cos x}=\\dfrac{1+t^2}{3+t^2}\\cdot\\dfrac{2dt}{1+t^2}=\\dfrac{2dt}{3+t^2}$，原式 $=\\int_0^{+\\infty}\\dfrac{2dt}{3+t^2}$。\n$=\\dfrac{2}{\\sqrt3}\\left[\\arctan\\dfrac{t}{\\sqrt3}\\right]_0^{+\\infty}=\\dfrac{2}{\\sqrt3}\\cdot\\dfrac\\pi2=\\dfrac{\\pi}{\\sqrt3}$。\n易错提示：有理三角函数积分：先看万能代换，或写成对称区间用 $x\\mapsto\\pi-x$。\n【来源】2024B 第10题 · 定积分"
+  },
+  {
+    "q": "求极限 $\\lim\\limits_{x\\to0}\\dfrac{\\ln(1+x+x^{2})+\\ln(1-x+x^{2})}{\\sec x-\\cos x}$。",
+    "a": [
+      "1",
+      "$1$"
+    ],
+    "e": "分子：$\\ln\\left[(1+x+x^2)(1-x+x^2)\\right]=\\ln(1+x^2+x^4)\\sim x^2$。\n分母：$\\sec x-\\cos x=\\dfrac{1-\\cos^2x}{\\cos x}=\\dfrac{\\sin^2x}{\\cos x}\\sim x^2$。\n故原式 $=\\lim\\dfrac{x^2}{x^2}=1$。\n易错提示：对数相加先合并，往往会出现漂亮的 $(1+x^2)^2-x^2$。\n【来源】2023A 第1题 · 函数极限"
+  },
+  {
+    "q": "求不定积分 $\\int\\sqrt{\\dfrac{x-1}{2-x}}\\,dx,\\ 1<x<2$。",
+    "a": [
+      "arctan√((x-1)/(2-x))-√((x-1)(2-x))+C",
+      "$\\arctan\\sqrt{\\dfrac{x-1}{2-x}}-\\sqrt{(x-1)(2-x)}+C$"
+    ],
+    "e": "令 $u=\\sqrt{\\dfrac{x-1}{2-x}}$，解得 $x=\\dfrac{2u^2+1}{u^2+1}$，$dx=\\dfrac{2u}{(u^2+1)^2}du$，且 $2-x=\\dfrac{1}{u^2+1}$。\n原式 $=\\int u\\cdot\\dfrac{2u}{(1+u^2)^2}du=2\\int\\dfrac{u^2}{(1+u^2)^2}du$。\n$\\int\\dfrac{u^2}{(1+u^2)^2}du=\\dfrac12\\arctan u-\\dfrac{u}{2(1+u^2)}$，故原式 $=\\arctan u-\\dfrac{u}{1+u^2}+C$。\n回代并注意 $\\dfrac{u}{1+u^2}=\\sqrt{(x-1)(2-x)}$，得 $\\arctan\\sqrt{\\dfrac{x-1}{2-x}}-\\sqrt{(x-1)(2-x)}+C$。\n易错提示：有理式根号优先“整体代换”，比三角代换更直接。\n【来源】2023A 第2题 · 不定积分"
+  },
+  {
+    "q": "已知 $f(x)=\\int_{0}^{1}\\dfrac{x^{2}-y^{2}}{x^{2}+y^{2}}\\,dy$，求 $\\int_{0}^{1}f(x)\\,dx$。",
+    "a": [
+      "0",
+      "$0$"
+    ],
+    "e": "$f(x)=\\int_0^1\\left(1-\\dfrac{2y^2}{x^2+y^2}\\right)dy=1-2\\int_0^1\\left(1-\\dfrac{x^2}{x^2+y^2}\\right)dy=-1+2x\\arctan\\dfrac1x\\ (x>0)$。\n$\\int_0^1x\\arctan\\dfrac1x\\,dx=\\left[\\dfrac{x^2}{2}\\arctan\\dfrac1x\\right]_0^1+\\dfrac12\\int_0^1\\dfrac{x^2}{1+x^2}dx=\\dfrac\\pi8+\\dfrac12\\left(1-\\dfrac\\pi4\\right)=\\dfrac12$。\n故 $\\int_0^1f(x)dx=-1+2\\cdot\\dfrac12=0$。\n易错提示：被积函数关于 $x,y$ 反对称，结果常为 0；算出 $f(x)$ 再积分更稳。\n【来源】2023A 第3题 · 定积分"
+  },
+  {
+    "q": "求极限 $\\lim\\limits_{x\\to0^{+}}\\dfrac{1-\\sqrt{\\cos x}}{x\\left(1-\\cos\\sqrt x\\right)}$。",
+    "a": [
+      "1/2",
+      "$\\dfrac12$"
+    ],
+    "e": "分母：$1-\\cos\\sqrt x\\sim\\dfrac{x}{2}$，故分母 $\\sim\\dfrac{x^2}{2}$。\n分子：$1-\\sqrt{\\cos x}=\\dfrac{1-\\cos x}{1+\\sqrt{\\cos x}}\\sim\\dfrac{x^2/2}{2}=\\dfrac{x^2}{4}$。\n故原式 $=\\dfrac{x^2/4}{x^2/2}=\\dfrac12$。\n易错提示：根号差式先有理化，再把 $1-\\cos$ 换成等价无穷小。\n【来源】2023B 第1题 · 函数极限"
+  },
+  {
+    "q": "求不定积分 $\\int\\sqrt{1-x^{2}}\\arcsin x\\,dx$。",
+    "a": [
+      "(1/4)arcsin^2x+(1/2)x√(1-x^2)arcsinx-(1/4)x^2+C",
+      "$\\dfrac14\\arcsin^2x+\\dfrac12x\\sqrt{1-x^2}\\arcsin x-\\dfrac14x^2+C$"
+    ],
+    "e": "令 $x=\\sin t,\\ t\\in\\left[-\\dfrac\\pi2,\\dfrac\\pi2\\right]$，则 $\\arcsin x=t$，$dx=\\cos t\\,dt$，$\\sqrt{1-x^2}=\\cos t$。\n原式 $=\\int t\\cos^2tdt=\\dfrac12\\int t(1+\\cos2t)dt=\\dfrac{t^2}{4}+\\dfrac14\\int t\\,d(\\sin2t)$。\n$=\\dfrac{t^2}{4}+\\dfrac14t\\sin2t+\\dfrac18\\cos2t+C$（$\\int t\\sin2t\\,dt=-\\dfrac{t\\cos2t}{2}+\\dfrac{\\sin2t}{4}$）。\n回代 $t=\\arcsin x$，$\\sin2t=2x\\sqrt{1-x^2}$，$\\cos2t=1-2x^2$，得 $\\dfrac14\\arcsin^2x+\\dfrac12x\\sqrt{1-x^2}\\arcsin x-\\dfrac14x^2+C$。\n易错提示：凡是 $\\arcsin x$ 与 $\\sqrt{1-x^2}$ 同时出现，直接 $x=\\sin t$。\n【来源】2023B 第2题 · 不定积分"
+  },
+  {
+    "q": "计算定积分 $\\int_{0}^{1}e^{2\\sqrt{x+1}}\\,dx$。",
+    "a": [
+      "(√2-1/2)e^(2√2)-e^2/2",
+      "$\\left(\\sqrt2-\\dfrac12\\right)e^{2\\sqrt2}-\\dfrac12e^{2}$"
+    ],
+    "e": "令 $t=\\sqrt{x+1}$，则 $x=t^2-1$，$dx=2t\\,dt$，$x:0\\to1$ 对应 $t:1\\to\\sqrt2$。\n原式 $=\\int_1^{\\sqrt2}e^{2t}\\cdot2t\\,dt=\\int_1^{\\sqrt2}t\\,d\\left(e^{2t}\\right)$。\n$=\\left[te^{2t}\\right]_1^{\\sqrt2}-\\int_1^{\\sqrt2}e^{2t}dt=\\sqrt2e^{2\\sqrt2}-e^2-\\dfrac12\\left(e^{2\\sqrt2}-e^2\\right)$。\n$=\\left(\\sqrt2-\\dfrac12\\right)e^{2\\sqrt2}-\\dfrac12e^2$。\n易错提示：指数上是根号，先换元把根号拿掉，再分部。\n【来源】2023B 第3题 · 定积分"
+  },
+  {
+    "q": "求极限 $\\lim\\limits_{x\\to0}\\dfrac{\\int_{0}^{x}tf\\left(x^{2}-t^{2}\\right)dt}{\\arcsin^{4}x}$，其中 $f(x)$ 在 $x=0$ 的邻域内连续，且 $f(0)=0,\\ f'(0)=1$。",
+    "a": [
+      "1/4",
+      "$\\dfrac14$"
+    ],
+    "e": "令 $u=x^2-t^2$，则 $du=-2t\\,dt$，故 $\\int_0^xtf(x^2-t^2)dt=\\dfrac12\\int_0^{x^2}f(u)du$。\n由 $f(0)=0,f'(0)=1$ 得 $f(u)=u+o(u)$，故 $\\dfrac12\\int_0^{x^2}f(u)du=\\dfrac12\\cdot\\dfrac{x^4}{2}+o(x^4)=\\dfrac{x^4}{4}+o(x^4)$。\n分母 $\\arcsin^4x\\sim x^4$，故原极限 $=\\dfrac{1/4}{1}=\\dfrac14$。\n易错提示：看到 $f(x^2-t^2)$ 与 $t\\,dt$，想到 $d(x^2-t^2)=-2t\\,dt$。\n【来源】2022A 第1题 · 函数极限"
+  },
+  {
+    "q": "求不定积分 $\\int\\sqrt{x^{2}-1}\\,dx$。",
+    "a": [
+      "(x/2)√(x^2-1)-(1/2)ln|x+√(x^2-1)|+C",
+      "$\\dfrac x2\\sqrt{x^{2}-1}-\\dfrac12\\ln\\left|x+\\sqrt{x^{2}-1}\\right|+C$"
+    ],
+    "e": "分部积分：$\\int\\sqrt{x^2-1}\\,dx=x\\sqrt{x^2-1}-\\int\\dfrac{x^2}{\\sqrt{x^2-1}}dx$。\n又 $\\dfrac{x^2}{\\sqrt{x^2-1}}=\\sqrt{x^2-1}+\\dfrac{1}{\\sqrt{x^2-1}}$，故 $I=x\\sqrt{x^2-1}-I-\\int\\dfrac{dx}{\\sqrt{x^2-1}}$。\n$\\int\\dfrac{dx}{\\sqrt{x^2-1}}=\\ln\\left|x+\\sqrt{x^2-1}\\right|$，故 $2I=x\\sqrt{x^2-1}-\\ln\\left|x+\\sqrt{x^2-1}\\right|$。\n即 $I=\\dfrac x2\\sqrt{x^2-1}-\\dfrac12\\ln\\left|x+\\sqrt{x^2-1}\\right|+C$。\n易错提示：$\\int\\sqrt{x^2\\pm a^2}dx$ 的结论要背，考场上用分部积分 30 秒可复原。\n【来源】2022A 第2题 · 不定积分"
+  },
+  {
+    "q": "计算定积分 $\\int_{-2a}^{-a}\\dfrac{\\sqrt{x^{2}-a^{2}}}{x^{4}}\\,dx\\ (a>0)$。",
+    "a": [
+      "√3/(8a^2)",
+      "$\\dfrac{\\sqrt3}{8a^{2}}$"
+    ],
+    "e": "令 $x=a\\sec\\theta$，由 $x\\in[-2a,-a]$ 取 $\\theta\\in\\left[\\dfrac{2\\pi}{3},\\pi\\right]$，此时 $\\tan\\theta\\le0$，$\\sqrt{x^2-a^2}=-a\\tan\\theta$，$dx=a\\sec\\theta\\tan\\theta\\,d\\theta$。\n被积式 $=\\dfrac{-a\\tan\\theta}{a^4\\sec^4\\theta}\\cdot a\\sec\\theta\\tan\\theta\\,d\\theta=-\\dfrac{1}{a^2}\\sin^2\\theta\\cos\\theta\\,d\\theta$。\n原式 $=-\\dfrac1{a^2}\\left[\\dfrac{\\sin^3\\theta}{3}\\right]_{2\\pi/3}^{\\pi}=\\dfrac1{a^2}\\cdot\\dfrac{(\\sqrt3/2)^3}{3}=\\dfrac{\\sqrt3}{8a^2}$。\n易错提示：负区间上开根号要格外小心符号，$\\tan\\theta\\le0$ 时 $\\sqrt{\\cdot}=-a\\tan\\theta$。\n【来源】2022A 第3题 · 定积分"
+  },
+  {
+    "q": "计算极限 $\\lim\\limits_{n\\to\\infty}\\left(n+\\dfrac12\\right)\\ln\\left(1+\\dfrac1n\\right)$。",
+    "a": [
+      "1",
+      "$1$"
+    ],
+    "e": "$\\ln\\left(1+\\dfrac1n\\right)=\\dfrac1n-\\dfrac{1}{2n^2}+o\\left(\\dfrac{1}{n^2}\\right)$。\n$\\left(n+\\dfrac12\\right)\\ln\\left(1+\\dfrac1n\\right)=\\left(n+\\dfrac12\\right)\\left(\\dfrac1n-\\dfrac{1}{2n^2}+o\\left(\\dfrac1{n^2}\\right)\\right)=1+o\\left(\\dfrac1n\\right)$。\n故极限为 $1$。\n易错提示：乘以 $n+\\dfrac12$ 就是为了让 $1/n$ 项对齐相消，展开到二阶必要。\n【来源】2021A 第2题 · 数列极限"
+  },
+  {
+    "q": "令 $f(x)=\\arctan x$，求 $f^{(2021)}(0)$。",
+    "a": [
+      "2020!",
+      "$2020!$"
+    ],
+    "e": "$f'(x)=\\dfrac{1}{1+x^2}$，即 $(1+x^2)f'(x)=1$。\n两边求 $n$ 阶导（莱布尼茨）：$(1+x^2)f^{(n+1)}+2nx f^{(n)}+n(n-1)f^{(n-1)}=0$，令 $x=0$ 得 $f^{(n+1)}(0)=-n(n-1)f^{(n-1)}(0)$。\n由 $f(0)=0,f'(0)=1$ 得：偶数阶为 0，$f^{(2k+1)}(0)=(-1)^k(2k)!$。\n$2021=2\\times1010+1$，故 $f^{(2021)}(0)=2020!$。\n易错提示：含 $\\arctan x$ 的高阶导数一律从 $(1+x^2)y'=1$ 出发递推。\n【来源】2021A 第3(1)题 · 高阶导数"
+  },
+  {
+    "q": "计算积分 $\\int_{a}^{b}\\dfrac{dx}{\\sqrt{(x-a)(b-x)}}\\ (a<b)$。",
+    "a": [
+      "π",
+      "pi",
+      "$\\pi$"
+    ],
+    "e": "注意到 $\\dfrac{x-a}{b-a}+\\dfrac{b-x}{b-a}=1$，令 $\\dfrac{x-a}{b-a}=\\sin^2t,\\ t\\in\\left(0,\\dfrac\\pi2\\right)$。\n则 $x-a=(b-a)\\sin^2t$，$dx=2(b-a)\\sin t\\cos t\\,dt$，且 $\\sqrt{(x-a)(b-x)}=(b-a)\\sin t\\cos t$。\n原式 $=\\int_0^{\\pi/2}\\dfrac{2(b-a)\\sin t\\cos t}{(b-a)\\sin t\\cos t}dt=2\\cdot\\dfrac\\pi2=\\pi$。\n易错提示：分母为 $\\sqrt{(x-a)(b-x)}$ 的积分，标准答案是 $\\pi$，代换 $\\sin^2t$ 最快。\n【来源】2021A 第3(2)题 · 定积分"
+  },
+  {
+    "q": "计算 $\\int_{0}^{\\pi/2}\\sin^{4}x\\,dx$。",
+    "a": [
+      "3π/16",
+      "3pi/16",
+      "$\\dfrac{3\\pi}{16}$"
+    ],
+    "e": "降幂：$\\sin^4x=\\left(\\dfrac{1-\\cos2x}{2}\\right)^2=\\dfrac{1-2\\cos2x+\\cos^22x}{4}=\\dfrac38-\\dfrac12\\cos2x+\\dfrac18\\cos4x$。\n在 $\\left[0,\\dfrac\\pi2\\right]$ 上 $\\cos2x,\\cos4x$ 的积分为 0，故原式 $=\\dfrac38\\cdot\\dfrac\\pi2=\\dfrac{3\\pi}{16}$。\n（也可用华里士公式 $\\int_0^{\\pi/2}\\sin^4x\\,dx=\\dfrac34\\cdot\\dfrac12\\cdot\\dfrac\\pi2=\\dfrac{3\\pi}{16}$。）\n易错提示：$\\int_0^{\\pi/2}\\sin^n$ 用华里士公式最快。\n【来源】2021A 第4(1)题 · 定积分"
+  },
+  {
+    "q": "设旋轮线的参数方程为 $\\begin{cases}x=a(t-\\sin t)\\\\ y=a(1-\\cos t)\\end{cases}\\ (a>0,\\ t\\in[0,2\\pi])$，求旋轮线与 $x$ 轴所围区域的面积。",
+    "a": [
+      "3πa^2",
+      "3πa²",
+      "$3\\pi a^{2}$"
+    ],
+    "e": "$S=\\int_0^{2\\pi}y\\,dx=\\int_0^{2\\pi}a(1-\\cos t)\\cdot a(1-\\cos t)dt=a^2\\int_0^{2\\pi}(1-\\cos t)^2dt$。\n$=a^2\\int_0^{2\\pi}\\left(1-2\\cos t+\\cos^2t\\right)dt=a^2\\left(2\\pi-0+\\pi\\right)=3\\pi a^2$。\n易错提示：参数方程求面积：直接 $\\int y\\,x'(t)dt$，不用化成 $y(x)$。\n【来源】2021A 第4(2)题 · 定积分应用"
+  },
+  {
+    "q": "计算 $\\lim\\limits_{x\\to+\\infty}\\dfrac1x\\int_{0}^{x}\\left(\\dfrac{t}{t+1}\\right)^{t}dt$。",
+    "a": [
+      "1/e",
+      "$\\dfrac1e$"
+    ],
+    "e": "记 $g(t)=\\left(\\dfrac{t}{t+1}\\right)^t=\\left(1-\\dfrac{1}{t+1}\\right)^t$，则 $\\lim\\limits_{t\\to+\\infty}g(t)=e^{-1}$。\n对任意 $\\varepsilon>0$ 存在 $T$，当 $t>T$ 时 $|g(t)-e^{-1}|<\\varepsilon$。\n$\\dfrac1x\\int_0^xg=\\dfrac1x\\int_0^Tg+\\dfrac1x\\int_T^xg$，第一项 $\\to0$，第二项在 $e^{-1}\\pm\\varepsilon$ 之间，故极限为 $e^{-1}$。\n（也可用洛必达：$\\lim\\dfrac{\\int_0^xg}{x}=\\lim g(x)=e^{-1}$。）\n易错提示：$\\dfrac1x\\int_0^x$ 是“滑动平均”，被积函数有极限时平均值同极限（洛必达一步得）。\n【来源】2021B 第2题 · 函数极限"
+  },
+  {
+    "q": "已知 $f(x)=x^{2}e^{5x}$，求 $f^{(n)}(x)$。",
+    "a": [
+      "e^(5x)[5^n x^2+2n5^(n-1)x+n(n-1)5^(n-2)]",
+      "$e^{5x}\\left[5^{n}x^{2}+2n5^{n-1}x+n(n-1)5^{n-2}\\right]$"
+    ],
+    "e": "莱布尼茨：$(x^2e^{5x})^{(n)}=x^2\\cdot5^ne^{5x}+n\\cdot2x\\cdot5^{n-1}e^{5x}+\\dfrac{n(n-1)}{2}\\cdot2\\cdot5^{n-2}e^{5x}$。\n整理得 $f^{(n)}(x)=e^{5x}\\left[5^nx^2+2n5^{n-1}x+n(n-1)5^{n-2}\\right]$。\n易错提示：$x^2$ 求三阶以上为零，故只出现 $C_n^0,C_n^1,C_n^2$ 三项。\n【来源】2021B 第3(1)题 · 高阶导数"
+  },
+  {
+    "q": "求不定积分 $\\int\\sqrt{1+x^{2}}\\,dx$。",
+    "a": [
+      "(x/2)√(1+x^2)+(1/2)ln(x+√(1+x^2))+C",
+      "$\\dfrac x2\\sqrt{1+x^{2}}+\\dfrac12\\ln\\left(x+\\sqrt{1+x^{2}}\\right)+C$"
+    ],
+    "e": "分部积分：$I=x\\sqrt{1+x^2}-\\int\\dfrac{x^2}{\\sqrt{1+x^2}}dx$，而 $\\dfrac{x^2}{\\sqrt{1+x^2}}=\\sqrt{1+x^2}-\\dfrac1{\\sqrt{1+x^2}}$。\n故 $I=x\\sqrt{1+x^2}-I+\\int\\dfrac{dx}{\\sqrt{1+x^2}}$，$\\int\\dfrac{dx}{\\sqrt{1+x^2}}=\\ln\\left(x+\\sqrt{1+x^2}\\right)$。\n$2I=x\\sqrt{1+x^2}+\\ln\\left(x+\\sqrt{1+x^2}\\right)$，即 $I=\\dfrac x2\\sqrt{1+x^2}+\\dfrac12\\ln\\left(x+\\sqrt{1+x^2}\\right)+C$。\n易错提示：与 $\\int\\sqrt{x^2-1}dx$ 同法，区别是最后是加号。\n【来源】2021B 第3(2)题 · 不定积分"
+  },
+  {
+    "q": "计算反常积分 $\\int_{0}^{+\\infty}e^{-x}\\sin x\\,dx$。",
+    "a": [
+      "1/2",
+      "$\\dfrac12$"
+    ],
+    "e": "$\\int e^{-x}\\sin x\\,dx=-\\dfrac12e^{-x}(\\sin x+\\cos x)+C$。\n$\\int_0^{+\\infty}e^{-x}\\sin x\\,dx=\\left[-\\dfrac12e^{-x}(\\sin x+\\cos x)\\right]_0^{+\\infty}=0+\\dfrac12=\\dfrac12$。\n易错提示：两个原函数（$\\int e^{-x}\\cos x$ 也是 $\\dfrac12e^{-x}(\\sin x-\\cos x)$ 型），记错符号可用求导验证。\n【来源】2021B 第4(1)题 · 反常积分"
+  },
+  {
+    "q": "设旋轮线的参数方程为 $\\begin{cases}x=a(t-\\sin t)\\\\ y=a(1-\\cos t)\\end{cases}\\ (a>0,\\ t\\in[0,2\\pi])$，求该旋轮线的全长。",
+    "a": [
+      "8a",
+      "$8a$"
+    ],
+    "e": "$ds=\\sqrt{x'^2+y'^2}\\,dt=\\sqrt{a^2(1-\\cos t)^2+a^2\\sin^2t}\\,dt=a\\sqrt{2-2\\cos t}\\,dt=2a\\sin\\dfrac t2\\,dt$（$t\\in[0,2\\pi]$）。\n$L=\\int_0^{2\\pi}2a\\sin\\dfrac t2dt=\\left[-4a\\cos\\dfrac t2\\right]_0^{2\\pi}=4a+4a=8a$。\n易错提示：旋轮线“一拱”弧长恒为 $8a$，面积 $3\\pi a^2$，两个常数一起记。\n【来源】2021B 第4(2)题 · 定积分应用"
+  },
+  {
+    "q": "求极限 $\\lim\\limits_{x\\to0}\\dfrac{\\tan x-x}{x^{3}}$。",
+    "a": [
+      "$\\dfrac13$"
+    ],
+    "e": "由泰勒展开 $\\tan x=x+\\dfrac{x^{3}}{3}+o(x^{3})$。\n$\\tan x-x=\\dfrac{x^{3}}{3}+o(x^{3})$。\n故原式 $=\\lim\\limits_{x\\to0}\\dfrac{x^{3}/3+o(x^{3})}{x^{3}}=\\dfrac13$。\n易错提示：若用洛必达法则要连用三次且越算越长；含 $\\tan x,\\ \\sin x,\\ \\ln(1+x)$ 的 $\\dfrac{0}{0}$ 型优先泰勒。\n【来源】MOCK1 第7题 · 函数极限"
+  },
+  {
+    "q": "求 $\\int x\\ln x\\,\\mathrm{d}x$。",
+    "a": [
+      "$\\dfrac{x^{2}}{2}\\ln x-\\dfrac{x^{2}}{4}+C$"
+    ],
+    "e": "分部积分，取 $u=\\ln x,\\ \\mathrm{d}v=x\\,\\mathrm{d}x$，则 $\\mathrm{d}u=\\dfrac{\\mathrm{d}x}{x},\\ v=\\dfrac{x^{2}}{2}$。\n$\\int x\\ln x\\,\\mathrm{d}x=\\dfrac{x^{2}}{2}\\ln x-\\int\\dfrac{x^{2}}{2}\\cdot\\dfrac{\\mathrm{d}x}{x}=\\dfrac{x^{2}}{2}\\ln x-\\dfrac12\\int x\\,\\mathrm{d}x$。\n$=\\dfrac{x^{2}}{2}\\ln x-\\dfrac{x^{2}}{4}+C$。\n易错提示：「对数、反三角」作 $u$，「幂、指数」作 $\\mathrm{d}v$，这是分部积分选 $u$ 的基本口诀。\n【来源】MOCK1 第8题 · 不定积分"
+  },
+  {
+    "q": "求 $\\int\\dfrac{\\mathrm{d}x}{x^{2}+2x+5}$。",
+    "a": [
+      "$\\dfrac12\\arctan\\dfrac{x+1}{2}+C$"
+    ],
+    "e": "配方：$x^{2}+2x+5=(x+1)^{2}+4$。\n令 $u=x+1$，$\\int\\dfrac{\\mathrm{d}u}{u^{2}+2^{2}}=\\dfrac12\\arctan\\dfrac{u}{2}+C$。\n回代得 $\\dfrac12\\arctan\\dfrac{x+1}{2}+C$。\n易错提示：分母判别式 $<0$ 的二次式，一律配方后化到 $\\arctan$；别忘了系数 $\\dfrac1a$。\n【来源】MOCK1 第9题 · 不定积分"
+  },
+  {
+    "q": "设 $\\begin{cases}x=t-\\sin t\\\\ y=1-\\cos t\\end{cases}$，求 $\\dfrac{\\mathrm{d}^{2}y}{\\mathrm{d}x^{2}}$。",
+    "a": [
+      "$-\\dfrac{1}{4\\sin^{4}\\dfrac{t}{2}}$"
+    ],
+    "e": "$\\dfrac{\\mathrm{d}y}{\\mathrm{d}x}=\\dfrac{\\sin t}{1-\\cos t}=\\cot\\dfrac{t}{2}$。\n$\\dfrac{\\mathrm{d}^{2}y}{\\mathrm{d}x^{2}}=\\dfrac{\\mathrm{d}}{\\mathrm{d}t}\\left(\\cot\\dfrac{t}{2}\\right)\\Big/\\dfrac{\\mathrm{d}x}{\\mathrm{d}t}=\\dfrac{-\\frac12\\csc^{2}\\frac{t}{2}}{1-\\cos t}$。\n用 $1-\\cos t=2\\sin^{2}\\dfrac{t}{2}$，得 $-\\dfrac{1}{4\\sin^{4}\\dfrac{t}{2}}$。\n易错提示：参数方程的二阶导不是 $\\dfrac{y''_{tt}}{x''_{tt}}$，务必再除一次 $x'_t$。\n【来源】MOCK1 第10题 · 参数方程求导"
+  },
+  {
+    "q": "求 $\\int_{0}^{1}xe^{-x}\\,\\mathrm{d}x$。",
+    "a": [
+      "$1-\\dfrac{2}{e}$"
+    ],
+    "e": "分部积分：$\\int xe^{-x}\\mathrm{d}x=-xe^{-x}+\\int e^{-x}\\mathrm{d}x=-(x+1)e^{-x}+C$。\n代入上下限：$\\left[-(x+1)e^{-x}\\right]_{0}^{1}=-\\dfrac{2}{e}+1$。\n即 $1-\\dfrac{2}{e}$。\n易错提示：定积分分部积分时，$uv$ 项也要带上下限一起算，最后再减 $\\int v\\,\\mathrm{d}u$。\n【来源】MOCK1 第11题 · 定积分"
+  },
+  {
+    "q": "求极限 $\\lim\\limits_{x\\to0}\\dfrac{e^{x}-1-x}{x^{2}}$。",
+    "a": [
+      "$\\dfrac12$"
+    ],
+    "e": "由 $e^{x}=1+x+\\dfrac{x^{2}}{2}+o(x^{2})$，得 $e^{x}-1-x=\\dfrac{x^{2}}{2}+o(x^{2})$。\n原式 $=\\lim\\limits_{x\\to0}\\dfrac{x^{2}/2+o(x^{2})}{x^{2}}=\\dfrac12$。\n易错提示：本题用两次洛必达也对，但泰勒一行出结果；判断「展开到几阶」的方法：分母是 $x^{2}$，分子就展到 $x^{2}$。\n【来源】MOCK2 第7题 · 泰勒公式"
+  },
+  {
+    "q": "求 $\\int\\dfrac{2x+3}{x^{2}+3x+2}\\,\\mathrm{d}x$。",
+    "a": [
+      "$\\ln|x+1|+\\ln|x+2|+C$"
+    ],
+    "e": "分母分解：$x^{2}+3x+2=(x+1)(x+2)$。\n设 $\\dfrac{2x+3}{(x+1)(x+2)}=\\dfrac{A}{x+1}+\\dfrac{B}{x+2}$，得 $A+B=2,\\ 2A+B=3$，解得 $A=B=1$。\n故原式 $=\\int\\dfrac{\\mathrm{d}x}{x+1}+\\int\\dfrac{\\mathrm{d}x}{x+2}=\\ln|x+1|+\\ln|x+2|+C$。\n易错提示：分子恰为分母导数的两倍多一点时，也可拆成 $\\dfrac{(2x+3)}{\\cdots}$，但部分分式更稳、更通用。\n【来源】MOCK2 第8题 · 不定积分"
+  },
+  {
+    "q": "求 $\\int_{0}^{\\pi/4}\\tan x\\,\\mathrm{d}x$。",
+    "a": [
+      "$\\dfrac12\\ln2$"
+    ],
+    "e": "$\\int\\tan x\\,\\mathrm{d}x=-\\ln|\\cos x|+C$。\n故原式 $=\\left[-\\ln\\cos x\\right]_{0}^{\\pi/4}=-\\ln\\dfrac{\\sqrt2}{2}=\\dfrac12\\ln2$。\n易错提示：$-\\ln\\dfrac{\\sqrt2}{2}=\\ln\\sqrt2=\\dfrac12\\ln2$，这种化简是给分点，别停在 $\\ln\\sqrt2$ 就收笔。\n【来源】MOCK2 第9题 · 定积分"
+  },
+  {
+    "q": "设 $y=\\ln\\left(x+\\sqrt{1+x^{2}}\\right)$，求 $y''$。",
+    "a": [
+      "$-\\dfrac{x}{(1+x^{2})^{3/2}}$"
+    ],
+    "e": "$y'=\\dfrac{1}{x+\\sqrt{1+x^{2}}}\\left(1+\\dfrac{x}{\\sqrt{1+x^{2}}}\\right)=\\dfrac{1}{\\sqrt{1+x^{2}}}=(1+x^{2})^{-1/2}$。\n$y''=-\\dfrac12(1+x^{2})^{-3/2}\\cdot2x=-\\dfrac{x}{(1+x^{2})^{3/2}}$。\n易错提示：$\\ln(x+\\sqrt{1+x^{2}})$ 是反双曲正弦，一阶导必能化简成 $\\dfrac{1}{\\sqrt{1+x^{2}}}$；化简后二阶导才简单。\n【来源】MOCK2 第10题 · 高阶导数"
+  },
+  {
+    "q": "求 $\\int_{0}^{\\pi/2}x\\sin x\\,\\mathrm{d}x$。",
+    "a": [
+      "$1$"
+    ],
+    "e": "分部积分：$\\int x\\sin x\\,\\mathrm{d}x=-x\\cos x+\\int\\cos x\\,\\mathrm{d}x=-x\\cos x+\\sin x+C$。\n代入上下限：$\\left[-x\\cos x+\\sin x\\right]_{0}^{\\pi/2}=1-0=1$。\n易错提示：$\\int_{0}^{\\pi/2}x f(\\sin x)\\mathrm{d}x$ 一类可考虑用 $x\\to\\dfrac{\\pi}{2}-x$ 的对称性，本题直接分部更快。\n【来源】MOCK2 第11题 · 定积分"
+  },
+  {
+    "q": "求极限 $\\lim\\limits_{x\\to0}\\left(\\dfrac{1}{\\sin x}-\\dfrac1x\\right)$。",
+    "a": [
+      "$0$"
+    ],
+    "e": "通分：$\\dfrac{1}{\\sin x}-\\dfrac1x=\\dfrac{x-\\sin x}{x\\sin x}$。\n分子 $x-\\sin x\\sim\\dfrac{x^{3}}{6}$，分母 $x\\sin x\\sim x^{2}$。\n故原式 $=\\lim\\limits_{x\\to0}\\dfrac{x^{3}/6}{x^{2}}=\\lim\\limits_{x\\to0}\\dfrac{x}{6}=0$。\n易错提示：「$\\infty-\\infty$」型先通分化为 $\\dfrac00$；注意 $x-\\sin x$ 是 $x^{3}$ 阶而非 $x^{2}$ 阶，用错阶数会算错。\n【来源】MOCK3 第7题 · 函数极限"
+  },
+  {
+    "q": "求 $\\int x^{2}e^{x}\\,\\mathrm{d}x$。",
+    "a": [
+      "$e^{x}\\left(x^{2}-2x+2\\right)+C$"
+    ],
+    "e": "第一次分部：$\\int x^{2}e^{x}\\mathrm{d}x=x^{2}e^{x}-2\\int xe^{x}\\mathrm{d}x$。\n第二次分部：$\\int xe^{x}\\mathrm{d}x=(x-1)e^{x}$。\n故原式 $=x^{2}e^{x}-2(x-1)e^{x}+C=e^{x}(x^{2}-2x+2)+C$。\n易错提示：「多项式×指数」逐次分部，每分一次降一阶；验证方法：把结果求导看是否还原。\n【来源】MOCK3 第8题 · 不定积分"
+  },
+  {
+    "q": "求 $\\int\\dfrac{\\mathrm{d}x}{1+\\sqrt{x}}$。",
+    "a": [
+      "$2\\left(\\sqrt{x}-\\ln\\left(1+\\sqrt{x}\\right)\\right)+C$"
+    ],
+    "e": "令 $t=\\sqrt{x}$，则 $x=t^{2}$，$\\mathrm{d}x=2t\\,\\mathrm{d}t$。\n原式 $=\\int\\dfrac{2t}{1+t}\\mathrm{d}t=2\\int\\left(1-\\dfrac{1}{1+t}\\right)\\mathrm{d}t=2t-2\\ln(1+t)+C$。\n回代 $t=\\sqrt x$：$2\\sqrt{x}-2\\ln(1+\\sqrt{x})+C$。\n易错提示：含 $\\sqrt{x}$ 的无理函数，最直接的换元是整体代 $t=\\sqrt{x}$，一次就能化到有理函数。\n【来源】MOCK3 第9题 · 不定积分"
+  },
+  {
+    "q": "求 $\\int_{0}^{\\ln2}\\sqrt{e^{x}-1}\\,\\mathrm{d}x$。",
+    "a": [
+      "$2-\\dfrac{\\pi}{2}$"
+    ],
+    "e": "令 $t=\\sqrt{e^{x}-1}$，则 $e^{x}=t^{2}+1$，$\\mathrm{d}x=\\dfrac{2t}{1+t^{2}}\\mathrm{d}t$。\n$x=0$ 时 $t=0$，$x=\\ln2$ 时 $t=1$，故原式 $=\\int_{0}^{1}\\dfrac{2t^{2}}{1+t^{2}}\\mathrm{d}t$。\n$=2\\int_{0}^{1}\\left(1-\\dfrac{1}{1+t^{2}}\\right)\\mathrm{d}t=2\\left[t-\\arctan t\\right]_{0}^{1}=2-\\dfrac{\\pi}{2}$。\n易错提示：换元三件事：换被积式、换 $\\mathrm{d}x$、换上下限。漏换上下限是这类题最常见的失分点。\n【来源】MOCK3 第10题 · 定积分"
+  },
+  {
+    "q": "求曲线 $y=\\ln x$ 在点 $(1,0)$ 处的曲率与曲率半径。",
+    "a": [
+      "曲率 $k=\\dfrac{\\sqrt2}{4}$，曲率半径 $R=2\\sqrt2$。"
+    ],
+    "e": "$y'=\\dfrac1x$，$y''=-\\dfrac{1}{x^{2}}$，在 $x=1$ 处 $y'=1,\\ y''=-1$。\n$k=\\dfrac{|y''|}{\\left(1+y'^{2}\\right)^{3/2}}=\\dfrac{1}{2^{3/2}}=\\dfrac{\\sqrt2}{4}$。\n$R=\\dfrac1k=2\\sqrt2$。\n易错提示：曲率公式里分子取绝对值，分母是 $(1+y'^{2})^{3/2}$ 不是 $1+y'^{2}$——这两个错误占了本题失分的大半。\n【来源】MOCK3 第11题 · 曲率"
+  }
+];
+
+
+/* banks/math/proof.js */
+
+window.QB_MATH = window.QB_MATH || {};
+/* 数学分析 · 证明题：32 题（由旧版工科数分刷题 App 转换） */
+window.QB_MATH.proof = [
+  {
+    "q": "设 $x_1>0$，$x_{n+1}=\\dfrac{x_n(x_n^{2}+3)}{3x_n^{2}+1}$，证明数列 $\\{x_n\\}$ 收敛，并求出极限值。",
+    "ref": "$\\lim\\limits_{n\\to\\infty}x_n=1$（$x_1=1$ 时数列恒为 $1$）\n记 $f(x)=\\dfrac{x(x^2+3)}{3x^2+1}$，由 $x_1>0$ 归纳得 $x_n>0$。\n关键恒等式：$f(x)-x=\\dfrac{x(x^2+3)-x(3x^2+1)}{3x^2+1}=\\dfrac{2x(1-x^2)}{3x^2+1}$。\n故当 $0<x<1$ 时 $f(x)>x$，数列单调递增且有上界 $1$；当 $x>1$ 时 $f(x)<x$，数列单调递减且有下界 $1$。\n由单调有界准则，$\\{x_n\\}$ 收敛。设 $\\lim x_n=A$，则 $A\\ge0$ 且 $A=\\dfrac{A(A^2+3)}{3A^2+1}$，即 $2A(A^2-1)=0$，得 $A=0$ 或 $A=1$。\n因 $x_1>0$ 后各项与 $1$ 同侧（$x_n>0$ 且单调有界），$A=0$ 不成立，故 $A=1$。\n易错提示：$x_{n+1}=\\dfrac{x_n(x_n^2+3)}{3x_n^2+1}$ 是 $\\tan$ 三倍角公式的离散版，不动点只有 $0,\\pm1$。\n【来源】2025A 第11题 · 数列收敛",
+    "key": "先说明 $x_n>0$（归纳法）；作差 $f(x)-x=\\dfrac{2x(1-x^2)}{3x^2+1}$ 判单调；用 1 作界：$0<x<1$ 递增有上界 1，$x>1$ 递减有下界 1；由单调有界准则得收敛，再对递推式取极限解方程得 $A=1$"
+  },
+  {
+    "q": "设函数 $f(x)$ 在 $[0,1]$ 上二阶可导，且满足 $|f''(x)|\\le1$，$f(x)$ 在区间 $(0,1)$ 内取到最大值 $\\dfrac14$。证明：$|f(0)|+|f(1)|\\le1$。",
+    "ref": "证明见步骤（$|f(0)|+|f(1)|\\le1$）\n设最大值在 $c\\in(0,1)$ 取到，则 $f(c)=\\dfrac14$，且 $f'(c)=0$（费马定理）。\n在 $x=0$ 处对 $f$ 用带拉格朗日余项的泰勒公式（在 $c$ 点展开）：$f(0)=\\dfrac14+\\dfrac{f''(\\xi)}{2}c^2$，其中 $\\xi\\in(0,c)$。\n同理 $f(1)=\\dfrac14+\\dfrac{f''(\\eta)}{2}(1-c)^2$，$\\eta\\in(c,1)$。\n于是 $|f(0)|+|f(1)|\\le\\left|\\dfrac14+\\dfrac{f''(\\xi)c^2}{2}\\right|+\\left|\\dfrac14+\\dfrac{f''(\\eta)(1-c)^2}{2}\\right|\\le\\dfrac12+\\dfrac{c^2+(1-c)^2}{2}$。\n因为 $c^2+(1-c)^2\\le1$（等价于 $2c^2-2c\\le0$），故 $|f(0)|+|f(1)|\\le\\dfrac12+\\dfrac12=1$。\n易错提示：区间内取到最大值 ⇒ 该点导数为 0，把端点值用该点泰勒展开表示，是这类题的标准套路。\n【来源】2025A 第12题 · 不等式证明",
+    "key": "在极值点 $c$ 处 $f'(c)=0$、$f(c)=\\dfrac14$；以 $c$ 为中心对 $x=0,1$ 两点做二阶泰勒展开；用 $|f''|\\le1$ 放缩并把 $|f(0)|+|f(1)|$ 合并；利用 $c^2+(1-c)^2\\le1$ 收尾"
+  },
+  {
+    "q": "设 $x_1>0$，$x_{n+1}=\\dfrac{x_n(x_n^{2}+3a)}{3x_n^{2}+a}$，其中 $a>0$。证明数列 $\\{x_n\\}$ 收敛，并求出极限值。",
+    "ref": "$\\lim\\limits_{n\\to\\infty}x_n=\\sqrt{a}$\n令 $f(x)=\\dfrac{x(x^2+3a)}{3x^2+a}$（$x>0$），则 $f'(x)=\\dfrac{3(x^2-a)^2}{(3x^2+a)^2}\\ge0$，$f$ 单调递增。\n解 $f(x)=x$ 得 $x=0$ 或 $x=\\sqrt a$（负根舍去），且易证 $f(\\sqrt a)=\\sqrt a$。\n当 $0<x_n<\\sqrt a$ 时：由 $f$ 递增及 $f(x)>x$（因 $f(x)-x=\\dfrac{2x(a-x^2)}{3x^2+a}>0$）得 $x_{n+1}=f(x_n)>x_n$，且 $x_{n+1}<f(\\sqrt a)=\\sqrt a$，故 $\\{x_n\\}$ 递增有上界，收敛。\n当 $x_n>\\sqrt a$ 时同理 $\\{x_n\\}$ 递减有下界 $\\sqrt a$，收敛；当 $x_n=\\sqrt a$ 时数列恒为 $\\sqrt a$。\n设极限为 $A$，对递推式取极限解得 $A=\\sqrt a$。\n易错提示：与 A 卷同族题：先证 $f$ 增、求不动点，再分“在不动点哪一侧”讨论。\n【来源】2025B 第11题 · 数列收敛",
+    "key": "构造 $f(x)$ 并证明其单调递增；求出不动点 $x=\\sqrt a$；用 $f(x)-x=\\dfrac{2x(a-x^2)}{3x^2+a}$ 判单调性；单调有界准则 + 取极限得 $\\sqrt a$"
+  },
+  {
+    "q": "证明当 $0<x\\ne1$ 时，有 $\\dfrac{x\\ln x}{x^{2}-1}<\\dfrac12$。",
+    "ref": "证明见步骤\n原不等式等价于：当 $x\\in(0,1)$ 时 $2x\\ln x>x^2-1$；当 $x>1$ 时 $2x\\ln x<x^2-1$。\n令 $f(x)=x^2-1-2x\\ln x$，则 $f(1)=0$，$f'(x)=2x-2\\ln x-2$，$f''(x)=2\\left(1-\\dfrac1x\\right)$。\n当 $x>1$ 时 $f''(x)>0$，当 $0<x<1$ 时 $f''(x)<0$，故 $f'$ 在 $(0,1)$ 递减、在 $(1,+\\infty)$ 递增，而 $f'(1)=0$，所以 $f'(x)\\ge0$（仅 $x=1$ 取等）。\n于是 $f$ 在 $(0,+\\infty)$ 单调递增，且 $f(1)=0$：当 $0<x<1$ 时 $f(x)<0$，即 $x^2-1<2x\\ln x$；当 $x>1$ 时 $f(x)>0$，即 $2x\\ln x<x^2-1$。\n两种情况合起来即得原不等式。\n易错提示：分式不等式先“去分母分情况”，再构造辅助函数两次求导。\n【来源】2025B 第12题 · 不等式证明",
+    "key": "把分式不等式化为 $2x\\ln x$ 与 $x^2-1$ 的比较，并分 $x<1$、$x>1$ 讨论；构造 $f(x)=x^2-1-2x\\ln x$，$f(1)=0$；求 $f''$ 判 $f'$ 单调，得 $f'(x)\\ge0$；由 $f$ 单调递增与 $f(1)=0$ 得结论"
+  },
+  {
+    "q": "设 $f(x)$ 在闭区间 $[0,1]$ 上连续，在开区间 $(0,1)$ 内可导，$f(0)=0$，且 $|f'(x)|\\le|f(x)|,\\ \\forall x\\in[0,1]$。试证明：$f(x)\\equiv0,\\ \\forall x\\in[0,1]$。",
+    "ref": "证明见步骤（$f\\equiv0$）\n记 $M_1=\\max\\limits_{[0,1/2]}|f|$。对 $x\\in[0,1/2]$：$f(x)=\\int_0^xf'(t)dt$，故 $|f(x)|\\le\\int_0^x|f(t)|dt\\le xM_1\\le\\dfrac{M_1}{2}$。\n对 $x$ 取上确界得 $M_1\\le\\dfrac{M_1}{2}$，故 $M_1=0$，即 $f\\equiv0$ 于 $[0,1/2]$。\n记 $M_2=\\max\\limits_{[1/2,1]}|f|$。因 $f\\left(\\dfrac12\\right)=0$，对 $x\\in[1/2,1]$ 有 $|f(x)|\\le\\int_{1/2}^x|f(t)|dt\\le\\left(x-\\dfrac12\\right)M_2\\le\\dfrac{M_2}{2}$，同理 $M_2=0$。\n故在 $[0,1]$ 上 $f\\equiv0$。\n易错提示：“先证一半区间为零、再推进到另一半”是这类 Gronwall 型问题的标准套路。\n【来源】2024A 第13题 · 不等式证明",
+    "key": "把 $f$ 写成 $\\int_0^x f'$ 并用 $|f'|\\le|f|$ 估计；在 $[0,1/2]$ 上用最大值 $M_1$ 得 $M_1\\le M_1/2$；在 $[1/2,1]$ 上由 $f(1/2)=0$ 重复同一论证；结论 $f\\equiv0$"
+  },
+  {
+    "q": "设 $f\\in C[a,b]$ 是凸函数，试证明：$f\\left(\\dfrac{a+b}{2}\\right)\\le\\dfrac{1}{b-a}\\int_{a}^{b}f(x)dx\\le\\dfrac{f(a)+f(b)}{2}$。",
+    "ref": "证明见步骤（Hermite–Hadamard 不等式）\n右端：由凸性，对 $x\\in[a,b]$ 有 $f(x)\\le f(a)+\\dfrac{f(b)-f(a)}{b-a}(x-a)$（图像在弦下方）。\n两边在 $[a,b]$ 上积分：$\\int_a^bf(x)dx\\le (b-a)\\dfrac{f(a)+f(b)}{2}$，即得右端不等式。\n左端：由凸性 $f\\left(\\dfrac{a+b}{2}\\right)=f\\left(\\dfrac{x+(a+b-x)}{2}\\right)\\le\\dfrac{f(x)+f(a+b-x)}{2}$。\n两边在 $[a,b]$ 上积分，注意 $\\int_a^bf(a+b-x)dx=\\int_a^bf(x)dx$，得 $(b-a)f\\left(\\dfrac{a+b}{2}\\right)\\le\\int_a^bf(x)dx$。\n合并即得 $f\\left(\\dfrac{a+b}{2}\\right)\\le\\dfrac{1}{b-a}\\int_a^bf(x)dx\\le\\dfrac{f(a)+f(b)}{2}$。\n易错提示：Hermite–Hadamard：右端靠“弦”，左端靠“中点凸性 + 对称积分”。\n【来源】2024A 第14题 · 凸函数与积分不等式",
+    "key": "用凸性“图像在弦下方”得右端不等式；对 $f(x)\\le$ 弦函数在 $[a,b]$ 上积分；用凸性 $f\\left(\\dfrac{a+b}{2}\\right)\\le\\dfrac{f(x)+f(a+b-x)}{2}$ 求左端；利用区间对称性积分得 $(b-a)f(\\text{中})\\le\\int f$"
+  },
+  {
+    "q": "设 $f(x)$ 在 $(0,+\\infty)$ 上有二阶导数，又二阶导数有界，且 $\\lim\\limits_{x\\to+\\infty}f(x)$ 存在。试证明 $\\lim\\limits_{x\\to+\\infty}f'(x)=0$。",
+    "ref": "证明见步骤\n设 $|f''(x)|\\le M$。若结论不成立，则存在 $\\varepsilon_0>0$ 与 $x_n\\to+\\infty$，使 $|f'(x_n)|\\ge\\varepsilon_0$。\n取 $\\delta=\\dfrac{\\varepsilon_0}{2M}$，当 $|x-x_n|<\\delta$ 时 $|f'(x)-f'(x_n)|\\le M|x-x_n|<\\dfrac{\\varepsilon_0}{2}$，故 $|f'(x)|\\ge\\dfrac{\\varepsilon_0}{2}$。\n于是在区间 $[x_n,x_n+\\delta]$ 上 $|f(x_n+\\delta)-f(x_n)|\\ge\\dfrac{\\varepsilon_0}{2}\\delta=\\dfrac{\\varepsilon_0^2}{4M}>0$。\n但由 $\\lim\\limits_{x\\to+\\infty}f(x)$ 存在（Cauchy 准则），当 $x$ 充分大时对任意 $|x-y|<\\delta$ 都有 $|f(x)-f(y)|<\\dfrac{\\varepsilon_0^2}{4M}$，矛盾。\n故 $\\lim\\limits_{x\\to+\\infty}f'(x)=0$。\n易错提示：“极限存在 + 二阶导有界 ⇒ 一阶导趋于 0”，用反证 + 局部线性估计最稳。\n【来源】2024B 第13题 · 中值定理与极限",
+    "key": "设 $|f''|\\le M$，反证法假设存在 $|f'(x_n)|\\ge\\varepsilon_0$；在 $x_n$ 附近用微分中值定理推出 $|f'|\\ge\\varepsilon_0/2$；估计 $f$ 在一个小段上的增量不小于 $\\dfrac{\\varepsilon_0^2}{4M}$；与 $f$ 有极限的 Cauchy 准则矛盾"
+  },
+  {
+    "q": "设 $f\\in C[0,1]$，试证明：$\\lim\\limits_{n\\to+\\infty}(n+1)\\int_{0}^{1}x^{n}f(x)\\,dx=f(1)$。",
+    "ref": "证明见步骤\n注意 $(n+1)\\int_0^1x^ndx=1$，故 $(n+1)\\int_0^1x^nf(x)dx-f(1)=(n+1)\\int_0^1x^n\\left[f(x)-f(1)\\right]dx$。\n由连续性，对任意 $\\varepsilon>0$ 存在 $\\delta>0$，当 $1-\\delta\\le x\\le1$ 时 $|f(x)-f(1)|<\\varepsilon$。\n在 $[0,1-\\delta]$ 上 $|f(x)-f(1)|\\le2C$（$C=\\max|f|$），故该段积分绝对值 $\\le2C(n+1)\\int_0^{1-\\delta}x^ndx=2C(1-\\delta)^{n+1}$，且 $x^{n+1}$ 项满足 $2C(1-\\delta)^{n+1}\\to0$。\n在 $[1-\\delta,1]$ 上积分绝对值 $\\le\\varepsilon(n+1)\\int_{1-\\delta}^1x^ndx\\le\\varepsilon$。\n故整个式子的绝对值 $\\le\\varepsilon+o(1)$，由 $\\varepsilon$ 任意得极限为 $f(1)$。\n易错提示：“$x^n$ 峰值贴在 1 上”的经典题：拆分区间 + 两端分别估计。\n【来源】2024B 第14题 · 定积分极限",
+    "key": "构造差 $(n+1)\\int_0^1x^n[f(x)-f(1)]dx$；在 $x=1$ 附近用连续性把 $|f-f(1)|$ 控制在 $\\varepsilon$ 内；远离 1 的部分用 $x^{n}\\to0$ 使其消失；得到极限 $f(1)$"
+  },
+  {
+    "q": "证明不等式 $\\dfrac{1}{n+1}<\\ln\\left(1+\\dfrac1n\\right)<\\dfrac1n,\\ n\\in\\mathbb{N}^{+}$。",
+    "ref": "证明见步骤\n$\\ln\\left(1+\\dfrac1n\\right)=\\int_n^{n+1}\\dfrac{dt}{t}$。\n在 $[n,n+1]$ 上 $\\dfrac{1}{n+1}<\\dfrac1t<\\dfrac1n$（端点处严格），积分得 $\\dfrac{1}{n+1}<\\ln\\left(1+\\dfrac1n\\right)<\\dfrac1n$。\n易错提示：对数化成积分再放缩，是这类不等式最干净的证法。\n【来源】2023A 第1题 · 不等式证明",
+    "key": "把 $\\ln(1+1/n)$ 写成 $\\int_n^{n+1}\\dfrac{dt}{t}$；在 $[n,n+1]$ 上用 $\\dfrac{1}{n+1}<\\dfrac1t<\\dfrac1n$ 放缩；积分得双边不等式"
+  },
+  {
+    "q": "证明：函数 $f(x)=e^{-x^{2}}$ 在 $(-\\infty,+\\infty)$ 上一致连续。",
+    "ref": "证明见步骤（导数有界 ⇒ Lipschitz ⇒ 一致连续）\n$f'(x)=-2xe^{-x^2}$，令 $g(x)=2|x|e^{-x^2}$，$g'(x)=0$ 得 $x=\\pm\\dfrac{1}{\\sqrt2}$，故 $|f'(x)|\\le\\dfrac{2}{\\sqrt2}e^{-1/2}=\\sqrt{\\dfrac2e}=:M$。\n对任意 $x_1,x_2$，由拉格朗日中值定理 $|f(x_1)-f(x_2)|=|f'(\\xi)||x_1-x_2|\\le M|x_1-x_2|$。\n于是 $\\forall\\varepsilon>0$，取 $\\delta=\\dfrac{\\varepsilon}{M}$，当 $|x_1-x_2|<\\delta$ 时 $|f(x_1)-f(x_2)|<\\varepsilon$，故一致连续。\n易错提示：导数有界 ⇒ 一致连续，这是判定一致连续最省力的充分条件。\n【来源】2023A 第2题 · 一致连续",
+    "key": "求 $f'(x)=-2xe^{-x^2}$ 并证其有界；用拉格朗日中值定理得 Lipschitz 估计；对任意 $\\varepsilon$ 取 $\\delta=\\varepsilon/M$"
+  },
+  {
+    "q": "证明不等式 $\\ln(1+x)>x-\\dfrac{x^{2}}{2},\\ x>0$。",
+    "ref": "证明见步骤\n令 $f(x)=\\ln(1+x)-x+\\dfrac{x^2}{2}\\ (x\\ge0)$，则 $f(0)=0$。\n$f'(x)=\\dfrac{1}{1+x}-1+x=\\dfrac{x^2}{1+x}>0\\ (x>0)$。\n故 $f$ 在 $[0,+\\infty)$ 上严格单调递增，$f(x)>f(0)=0\\ (x>0)$，即 $\\ln(1+x)>x-\\dfrac{x^2}{2}$。\n易错提示：把不等式移项构造函数，只需求一阶导就能判号（这里不用二阶导）。\n【来源】2023B 第1题 · 不等式证明",
+    "key": "构造 $f(x)=\\ln(1+x)-x+\\dfrac{x^2}{2}$，$f(0)=0$；求导得 $f'(x)=\\dfrac{x^2}{1+x}>0$；由单调递增得 $f(x)>0$"
+  },
+  {
+    "q": "证明：函数 $f(x)=\\cos x$ 在 $(-\\infty,+\\infty)$ 上一致连续。",
+    "ref": "证明见步骤\n对任意 $x_1,x_2$，由拉格朗日中值定理：$|\\cos x_1-\\cos x_2|=|\\sin\\xi||x_1-x_2|\\le|x_1-x_2|$。\n$\\forall\\varepsilon>0$，取 $\\delta=\\varepsilon$，当 $|x_1-x_2|<\\delta$ 时 $|\\cos x_1-\\cos x_2|\\le|x_1-x_2|<\\varepsilon$。\n故 $\\cos x$ 在 $(-\\infty,+\\infty)$ 上一致连续。\n易错提示：有界导数（$|\\sin x|\\le1$）直接用，属“Lipschitz ⇒ 一致连续”。\n【来源】2023B 第2题 · 一致连续",
+    "key": "用拉格朗日中值定理给出 $|\\cos x_1-\\cos x_2|\\le|x_1-x_2|$；取 $\\delta=\\varepsilon$ 完成 $\\varepsilon-\\delta$ 论证"
+  },
+  {
+    "q": "设函数 $f(x)$ 在 $[0,1]$ 上二阶可导，且满足 $|f(x)|\\le a,\\ |f''(x)|\\le b,\\ \\forall x\\in[0,1]$，其中 $a,b$ 为非负常数。证明：$|f'(x)|\\le2a+\\dfrac b2,\\ \\forall x\\in[0,1]$。",
+    "ref": "证明见步骤\n任取 $x\\in[0,1]$。分别在 $x$ 处向两端作泰勒展开：$f(1)=f(x)+(1-x)f'(x)+\\dfrac{(1-x)^2}{2}f''(\\xi)$，$f(0)=f(x)-xf'(x)+\\dfrac{x^2}{2}f''(\\eta)$。\n两式相减消去 $f(x)$：$f(1)-f(0)=f'(x)+\\dfrac{(1-x)^2}{2}f''(\\xi)-\\dfrac{x^2}{2}f''(\\eta)$。\n移项并取绝对值：$|f'(x)|\\le|f(1)|+|f(0)|+\\dfrac b2\\left[(1-x)^2+x^2\\right]\\le2a+\\dfrac b2$（因 $x^2+(1-x)^2\\le1$）。\n由 $x$ 任意，结论成立。\n易错提示：两端点各展开一次再相减，是估计一阶导的标准手法；$[0,1]$ 上 $x^2+(1-x)^2\\le1$ 是关键。\n【来源】2022A 第1题 · 不等式证明",
+    "key": "在 $x$ 处对端点 $0$ 与 $1$ 分别做二阶泰勒展开；两式相减消去 $f(x)$ 得到 $f'(x)$ 的表达式；用 $|f|\\le a$、$|f''|\\le b$ 放缩；利用 $x^2+(1-x)^2\\le1$ 得 $2a+\\dfrac b2$"
+  },
+  {
+    "q": "证明：函数 $f(x)=\\ln(1+x)$ 在 $[0,+\\infty)$ 上一致连续。",
+    "ref": "证明见步骤\n$f'(x)=\\dfrac{1}{1+x}$，在 $[0,+\\infty)$ 上 $0<f'(x)\\le1$。\n对任意 $x_1,x_2\\ge0$，由拉格朗日中值定理 $|f(x_1)-f(x_2)|\\le|x_1-x_2|$。\n$\\forall\\varepsilon>0$ 取 $\\delta=\\varepsilon$，则 $|x_1-x_2|<\\delta$ 时 $|f(x_1)-f(x_2)|<\\varepsilon$，故一致连续。\n易错提示：导数有界 ⇒ 一致连续，本题 $|f'|\\le1$ 直接可用。\n【来源】2022A 第2题 · 一致连续",
+    "key": "求 $f'(x)=\\dfrac{1}{1+x}$ 并证其在 $[0,+\\infty)$ 上有界（$\\le1$）；用拉格朗日中值定理得 Lipschitz 估计；取 $\\delta=\\varepsilon$ 完成证明"
+  },
+  {
+    "q": "用 $\\varepsilon-N$ 定义证明 $\\lim\\limits_{n\\to\\infty}\\dfrac{3\\sqrt n+1}{2\\sqrt n-1}=\\dfrac32$。",
+    "ref": "证明见步骤\n$\\left|\\dfrac{3\\sqrt n+1}{2\\sqrt n-1}-\\dfrac32\\right|=\\dfrac{5}{2(2\\sqrt n-1)}=\\dfrac{5}{4\\sqrt n-2}$。\n当 $n\\ge1$ 时 $4\\sqrt n-2\\ge2\\sqrt n$，故上式 $\\le\\dfrac{5}{2\\sqrt n}$。\n$\\forall\\varepsilon>0$，取 $N=\\left[\\dfrac{25}{4\\varepsilon^{2}}\\right]+1$，则 $n>N$ 时 $\\dfrac{5}{2\\sqrt n}<\\varepsilon$，即 $\\left|\\dfrac{3\\sqrt n+1}{2\\sqrt n-1}-\\dfrac32\\right|<\\varepsilon$。\n由定义得极限为 $\\dfrac32$。\n易错提示：$\\varepsilon-N$ 证明三步：作差、放大成只含 $n$ 的简单式、解出 $N$。\n【来源】2021A 第1题 · 极限定义",
+    "key": "作差化简得 $\\dfrac{5}{2(2\\sqrt n-1)}$；放大成 $\\dfrac{5}{2\\sqrt n}$（或 $\\dfrac{5}{\\sqrt n}$）；对任意 $\\varepsilon$ 取 $N$ 使 $n>N$ 时小于 $\\varepsilon$"
+  },
+  {
+    "q": "设 $f(x)$ 在 $(a,b)$ 上连续可微，且 $f(a^{+})=\\lim\\limits_{x\\to a^{+}}f(x)$ 与 $f(b^{-})=\\lim\\limits_{x\\to b^{-}}f(x)$ 均存在。证明：存在 $\\xi\\in(a,b)$，使得 $f'(\\xi)=\\dfrac{f(b^{-})-f(a^{+})}{b-a}$。",
+    "ref": "证明见步骤\n补充定义 $g(a)=f(a^+)$，$g(b)=f(b^-)$，$g(x)=f(x)\\ (a<x<b)$。\n则 $g$ 在 $[a,b]$ 上连续（端点由单侧极限保证）、在 $(a,b)$ 内可导，且 $g'(x)=f'(x)$。\n对 $g$ 在 $[a,b]$ 上用拉格朗日中值定理：$\\exists\\xi\\in(a,b)$，$g'(\\xi)=\\dfrac{g(b)-g(a)}{b-a}=\\dfrac{f(b^-)-f(a^+)}{b-a}$。\n即 $f'(\\xi)=\\dfrac{f(b^-)-f(a^+)}{b-a}$。\n易错提示：端点只有单侧极限时，先“补点”把函数补成闭区间上连续，才能用中值定理。\n【来源】2021A 第5题 · 中值定理",
+    "key": "补充端点定义构造 $[a,b]$ 上的连续函数 $g$；说明 $g$ 在 $(a,b)$ 可导且 $g'=f'$；对 $g$ 用拉格朗日中值定理；代回端点值即得结论"
+  },
+  {
+    "q": "证明函数 $F(x)=\\dfrac{\\int_{0}^{x}te^{t}dt}{\\int_{0}^{x}e^{t}dt}$ 在 $(0,+\\infty)$ 内为单调增加的函数。",
+    "ref": "证明见正文（$F'(x)>0$）\n$F'(x)=\\dfrac{e^x\\int_0^xe^tdt-e^x\\int_0^xte^tdt}{\\left(\\int_0^xe^tdt\\right)^2}=\\dfrac{e^x\\int_0^x(x-t)e^tdt}{\\left(\\int_0^xe^tdt\\right)^2}$。\n当 $x>0$ 时被积函数 $(x-t)e^t>0\\ (0<t<x)$，故积分 $>0$，分母 $>0$。\n所以 $F'(x)>0$，$F$ 在 $(0,+\\infty)$ 单调增加。\n易错提示：变限积分之商求导后，把两个积分合并成 $\\int_0^x(x-t)\\cdots$ 是标准套路。\n【来源】2021A 第7题 · 单调性证明",
+    "key": "用商的求导法则；把分子整理成 $e^x\\int_0^x(x-t)e^tdt$；说明积分恒正、分母平方为正 ⇒ $F'>0$"
+  },
+  {
+    "q": "证明 $f(x)=\\arctan x$ 在 $\\mathbb{R}$ 上一致连续。",
+    "ref": "证明见步骤\n对任意 $x_1,x_2\\in\\mathbb{R}$，由拉格朗日中值定理，存在 $\\xi$ 介于二者之间，使 $\\arctan x_1-\\arctan x_2=\\dfrac{1}{1+\\xi^2}(x_1-x_2)$。\n故 $|f(x_1)-f(x_2)|\\le|x_1-x_2|$。\n$\\forall\\varepsilon>0$ 取 $\\delta=\\varepsilon$，当 $|x_1-x_2|<\\delta$ 时 $|f(x_1)-f(x_2)|<\\varepsilon$，故一致连续。\n易错提示：$|f'|\\le1$ 是最简单的一致连续证明，无需分段。\n【来源】2021A 第8题 · 一致连续",
+    "key": "对任意两点用拉格朗日中值定理；$\\left|\\dfrac{1}{1+\\xi^2}\\right|\\le1$ 得 Lipschitz 估计；取 $\\delta=\\varepsilon$"
+  },
+  {
+    "q": "设 $0<p<1$，$a,b>0$。证明：$f(x)=x^{p}$ 在 $x>0$ 时是凹函数。",
+    "ref": "证明见步骤（$f''(x)<0$）\n$f'(x)=px^{p-1}$，$f''(x)=p(p-1)x^{p-2}$。\n因 $0<p<1$，$p-1<0$，故 $f''(x)<0\\ (x>0)$。\n所以 $f(x)=x^p$ 在 $x>0$ 上是凹函数。\n易错提示：本课程约定 $f''<0$ 为“凹”，$f''>0$ 为“凸”，与部分教材相反，按课堂约定作答。\n【来源】2021A 第9(1)题 · 凹凸性",
+    "key": "求 $f''(x)=p(p-1)x^{p-2}$；由 $0<p<1$ 得 $p-1<0$，故 $f''<0$；结论：凹函数"
+  },
+  {
+    "q": "设 $0<p<1$，$a,b>0$。证明：$2^{p-1}\\left(a^{p}+b^{p}\\right)\\le(a+b)^{p}\\le a^{p}+b^{p}$。",
+    "ref": "证明见步骤\n左端：由 (1) $x^p$ 为凹函数，$f\\left(\\dfrac{a+b}{2}\\right)\\ge\\dfrac{f(a)+f(b)}{2}$，即 $\\left(\\dfrac{a+b}{2}\\right)^p\\ge\\dfrac{a^p+b^p}{2}$，整理得 $(a+b)^p\\ge2^{p-1}(a^p+b^p)$。\n右端：令 $p=1-h\\ (h\\in(0,1))$，则 $(a+b)^p=(a+b)^{1-h}=\\dfrac{a}{(a+b)^h}+\\dfrac{b}{(a+b)^h}$。\n由 $(a+b)^h\\ge a^h$、$(a+b)^h\\ge b^h$ 得 $\\dfrac{a}{(a+b)^h}\\le a^{1-h}=a^p$，$\\dfrac{b}{(a+b)^h}\\le b^p$。\n两式相加得 $(a+b)^p\\le a^p+b^p$，合并即得原不等式。\n易错提示：左端靠凹凸性，右端靠“$(a+b)^h\\ge a^h$”这种单项放大。\n【来源】2021A 第9(2)题 · 不等式证明",
+    "key": "左端用凹性（Jensen 型）$f\\left(\\dfrac{a+b}{2}\\right)\\ge\\dfrac{f(a)+f(b)}{2}$；整理得 $2^{p-1}(a^p+b^p)\\le(a+b)^p$；右端把 $(a+b)^p$ 拆成两项并放大；得 $(a+b)^p\\le a^p+b^p$"
+  },
+  {
+    "q": "用 $\\varepsilon-N$ 定义证明 $\\lim\\limits_{n\\to\\infty}\\left(\\sqrt{n-1}-\\sqrt n\\right)=0$。",
+    "ref": "证明见步骤\n$\\left|\\sqrt{n-1}-\\sqrt n\\right|=\\dfrac{1}{\\sqrt{n-1}+\\sqrt n}<\\dfrac{1}{\\sqrt{n-1}}$。\n$\\forall\\varepsilon>0$，取 $N=\\left[\\dfrac{1}{\\varepsilon^{2}}\\right]+2$，则 $n>N$ 时 $\\sqrt{n-1}>\\dfrac1\\varepsilon$，故 $\\left|\\sqrt{n-1}-\\sqrt n\\right|<\\varepsilon$。\n由定义得极限为 0。\n易错提示：根式差一律先有理化，得到 $\\dfrac{1}{\\sqrt{}\\,+\\sqrt{}}$ 再放大。\n【来源】2021B 第1题 · 极限定义",
+    "key": "分子有理化 $\\sqrt{n-1}-\\sqrt n=\\dfrac{-1}{\\sqrt{n-1}+\\sqrt n}$；放大为 $\\dfrac{1}{\\sqrt{n-1}}$；取 $N$ 使 $n>N$ 时小于 $\\varepsilon$"
+  },
+  {
+    "q": "设函数 $f(x)$ 在 $[0,1]$ 上具有连续导数，且满足 $f(1)=3\\int_{0}^{\\frac13}xf(x)\\,dx$。证明：存在 $\\eta\\in(0,1)$，使得 $f(\\eta)+\\eta f'(\\eta)=0$。",
+    "ref": "证明见步骤\n由积分中值定理，$\\exists\\xi\\in\\left[0,\\dfrac13\\right]$，使 $\\int_0^{1/3}xf(x)dx=\\dfrac13\\xi f(\\xi)$，故 $f(1)=\\xi f(\\xi)$。\n令 $F(x)=xf(x)$，则 $F(\\xi)=\\xi f(\\xi)=f(1)=F(1)$。\n$F$ 在 $[\\xi,1]$ 上可导，由罗尔定理 $\\exists\\eta\\in(\\xi,1)\\subset(0,1)$ 使 $F'(\\eta)=0$。\n$F'(x)=f(x)+xf'(x)$，即 $f(\\eta)+\\eta f'(\\eta)=0$。\n易错提示：结论里出现 $f+xf'$，就是 $(xf)'$，构造 $F=xf$ 后找两点等值。\n【来源】2021B 第5题 · 中值定理",
+    "key": "对 $\\int_0^{1/3}xf$ 用积分中值定理得 $f(1)=\\xi f(\\xi)$；构造 $F(x)=xf(x)$；在 $[\\xi,1]$ 上用罗尔定理；$F'=f+xf'$，得 $f(\\eta)+\\eta f'(\\eta)=0$"
+  },
+  {
+    "q": "设 $f(x)$ 在 $[a,b]$ 上连续，且 $\\int_{a}^{b}f^{2}(x)\\,dx=0$。证明：$f(x)\\equiv0\\ (x\\in[a,b])$。",
+    "ref": "证明见步骤\n反证：若存在 $x_0\\in[a,b]$ 使 $f(x_0)\\ne0$，则 $f^2(x_0)>0$。\n由连续性，$\\exists\\delta>0$ 使 $|x-x_0|<\\delta$ 且 $x\\in[a,b]$ 时 $|f(x)|\\ge\\dfrac{|f(x_0)|}{2}$，即 $f^2(x)\\ge\\dfrac{f^2(x_0)}{4}$。\n在这些点上积分，得 $\\int_a^bf^2\\ge\\dfrac{f^2(x_0)}{4}\\cdot\\min\\{\\delta,b-a\\}>0$，与已知为 0 矛盾。\n故 $f(x)\\equiv0$。\n易错提示：“积分为 0 且被积非负”型命题，基本都是反证 + 连续性开邻域。\n【来源】2021B 第7题 · 定积分性质",
+    "key": "反证：假设存在 $x_0$ 使 $f(x_0)\\ne0$；由连续性取邻域使 $|f|\\ge\\dfrac{|f(x_0)|}{2}$；邻域上积分 $>0$，与积分等于 0 矛盾；结论 $f\\equiv0$"
+  },
+  {
+    "q": "设 $f(x)$ 在 $(-\\infty,+\\infty)$ 上连续，且 $\\lim\\limits_{|x|\\to+\\infty}f(x)=0$。证明：$f(x)$ 在 $(-\\infty,+\\infty)$ 内一致连续。",
+    "ref": "证明见步骤\n$\\forall\\varepsilon>0$，由 $\\lim\\limits_{|x|\\to\\infty}f(x)=0$，$\\exists M>0$，使 $|x|\\ge M$ 时 $|f(x)|<\\dfrac\\varepsilon2$。\n在闭区间 $[-M-1,M+1]$ 上 $f$ 连续，故一致连续：$\\exists\\delta_1>0$（可设 $\\delta_1<1$），当 $x_1,x_2\\in[-M-1,M+1]$ 且 $|x_1-x_2|<\\delta_1$ 时 $|f(x_1)-f(x_2)|<\\varepsilon$。\n取 $\\delta=\\min\\{\\delta_1,1\\}$。若 $|x_1-x_2|<\\delta$ 且 $|x_1|\\ge M$、$|x_2|\\ge M$，则 $|f(x_1)-f(x_2)|\\le|f(x_1)|+|f(x_2)|<\\varepsilon$。\n若其中一个落在 $(-M,M)$ 内，则两点都在 $[-M-1,M+1]$ 内，仍得 $|f(x_1)-f(x_2)|<\\varepsilon$，故一致连续。\n易错提示：“无穷远处趋于 0 + 连续”是一致连续的经典充分条件，关键是分区域讨论。\n【来源】2021B 第8题 · 一致连续",
+    "key": "由极限为 0 取 $M$，$|x|\\ge M$ 时 $|f|<\\varepsilon/2$；在 $[-M-1,M+1]$ 上用康托尔定理（闭区间连续⇒一致连续）；分三种情形（两端、中间、跨界）统一估计；取 $\\delta=\\min\\{\\delta_1,1\\}$ 完成证明"
+  },
+  {
+    "q": "证明 $f(x)=-\\ln x$ 在 $(0,+\\infty)$ 内是凸函数（即 $f''(x)>0$）。",
+    "ref": "证明见步骤（$f''(x)=\\dfrac1{x^{2}}>0$）\n$f'(x)=-\\dfrac1x$，$f''(x)=\\dfrac{1}{x^{2}}>0\\ (x>0)$。\n故 $f(x)=-\\ln x$ 在 $(0,+\\infty)$ 上是凸函数。\n易错提示：本课程 $f''>0$ 记作“凸”，$-\\ln x$ 是最常用的凸函数例子。\n【来源】2021B 第9(1)题 · 凹凸性",
+    "key": "求 $f'(x)=-1/x$；求 $f''(x)=1/x^2>0$；结论：凸函数"
+  },
+  {
+    "q": "设 $p>1,\\ q>1$，且 $\\dfrac1p+\\dfrac1q=1$，$a,b>0$。证明：$ab\\le\\dfrac{a^{p}}{p}+\\dfrac{b^{q}}{q}$。",
+    "ref": "证明见步骤\n由 (1) $\\ln x$ 为凹函数，即对 $\\lambda\\in(0,1)$、$x,y>0$：$\\ln(\\lambda x+(1-\\lambda)y)\\ge\\lambda\\ln x+(1-\\lambda)\\ln y$。\n取 $\\lambda=\\dfrac1p,\\ x=a^p,\\ y=b^q$：$\\ln\\left(\\dfrac{a^p}{p}+\\dfrac{b^q}{q}\\right)\\ge\\dfrac1p\\ln a^p+\\dfrac1q\\ln b^q=\\ln a+\\ln b=\\ln(ab)$。\n两边取指数得 $ab\\le\\dfrac{a^p}{p}+\\dfrac{b^q}{q}$。\n易错提示：Young 不等式的标准证法就是“取对数 + 凹凸性”，$\\dfrac1p+\\dfrac1q=1$ 正是加权系数。\n【来源】2021B 第9(2)题 · 不等式证明",
+    "key": "用 $\\ln$ 的凹性得加权 AM-GM：$\\ln(\\lambda x+(1-\\lambda)y)\\ge\\lambda\\ln x+(1-\\lambda)\\ln y$；取 $\\lambda=1/p,\\ x=a^p,\\ y=b^q$；得 $\\ln\\left(\\dfrac{a^p}{p}+\\dfrac{b^q}{q}\\right)\\ge\\ln(ab)$，取指数即得"
+  },
+  {
+    "q": "证明：当 $x>0$ 时，$\\ln(1+x)>x-\\dfrac{x^{2}}{2}$。",
+    "ref": "构造 $f(x)=\\ln(1+x)-x+\\dfrac{x^{2}}{2}$，证 $f'(x)>0$ 且 $f(0)=0$。\n令 $f(x)=\\ln(1+x)-x+\\dfrac{x^{2}}{2}$，则 $f(0)=0$。\n$f'(x)=\\dfrac{1}{1+x}-1+x=\\dfrac{x^{2}}{1+x}$。\n当 $x>0$ 时 $f'(x)>0$，$f$ 在 $[0,+\\infty)$ 上严格递增，故 $f(x)>f(0)=0$，即 $\\ln(1+x)>x-\\dfrac{x^{2}}{2}$。\n易错提示：「$A(x)>B(x)$」型不等式，移项造 $f=A-B$ 是最稳的套路：只要端点值为 0、导数定号即可。\n【来源】MOCK1 第12题 · 不等式证明",
+    "key": "构造辅助函数 $f(x)=\\ln(1+x)-x+\\dfrac{x^{2}}{2}$；$f(0)=0$；求导 $f'(x)=\\dfrac{x^{2}}{1+x}>0$；由单调递增得 $f(x)>0$"
+  },
+  {
+    "q": "设 $f(x)$ 在 $[0,1]$ 上连续，在 $(0,1)$ 内可导，且 $f(0)=f(1)=0$。证明：存在 $\\xi\\in(0,1)$，使 $f'(\\xi)=f(\\xi)$。",
+    "ref": "构造 $F(x)=e^{-x}f(x)$，用罗尔定理。\n令 $F(x)=e^{-x}f(x)$，则 $F$ 在 $[0,1]$ 连续、$(0,1)$ 可导。\n$F(0)=e^{0}f(0)=0$，$F(1)=e^{-1}f(1)=0$，即 $F(0)=F(1)$。\n由罗尔定理，存在 $\\xi\\in(0,1)$ 使 $F'(\\xi)=0$。\n而 $F'(x)=e^{-x}\\left[f'(x)-f(x)\\right]$，$e^{-\\xi}\\ne0$，故 $f'(\\xi)=f(\\xi)$。\n易错提示：要证 $f'(\\xi)+p(\\xi)f(\\xi)=0$ 一类结论，通用手法是乘 $e^{\\int p}$ 造辅助函数；本题 $p=-1$，因子就是 $e^{-x}$。\n【来源】MOCK1 第13题 · 中值定理",
+    "key": "构造 $F(x)=e^{-x}f(x)$（乘积分因子）；验证 $F(0)=F(1)=0$；用罗尔定理得 $F'(\\xi)=0$；由 $F'(x)=e^{-x}[f'-f]$ 推出 $f'(\\xi)=f(\\xi)$"
+  },
+  {
+    "q": "证明：方程 $x^{5}+x-1=0$ 在区间 $(0,1)$ 内恰有一个实根。",
+    "ref": "零点定理证存在，导数恒正证唯一。\n令 $f(x)=x^{5}+x-1$，$f$ 在 $[0,1]$ 上连续。\n$f(0)=-1<0$，$f(1)=1>0$，由零点定理，存在 $\\xi\\in(0,1)$ 使 $f(\\xi)=0$。\n又 $f'(x)=5x^{4}+1>0$，$f$ 在 $[0,1]$ 上严格单调递增，故零点唯一。\n易错提示：「恰有一个根」＝存在性（零点定理）＋唯一性（严格单调或罗尔反证），两步缺一不可。\n【来源】MOCK2 第12题 · 连续与间断",
+    "key": "构造 $f(x)=x^{5}+x-1$ 并验证连续；算端点值 $f(0)<0<f(1)$，用零点定理得存在性；用 $f'(x)=5x^{4}+1>0$ 得严格单调，证唯一性"
+  },
+  {
+    "q": "设 $0<a<b$，$f(x)$ 在 $[a,b]$ 上连续、在 $(a,b)$ 内可导。证明：存在 $\\xi\\in(a,b)$，使 $f(b)-f(a)=\\xi f'(\\xi)\\ln\\dfrac{b}{a}$。",
+    "ref": "对 $f(x)$ 与 $g(x)=\\ln x$ 用柯西中值定理。\n取 $g(x)=\\ln x$，它在 $[a,b]$ 上连续、$(a,b)$ 内可导，且 $g'(x)=\\dfrac1x\\ne0$。\n由柯西中值定理，存在 $\\xi\\in(a,b)$ 使 $\\dfrac{f(b)-f(a)}{\\ln b-\\ln a}=\\dfrac{f'(\\xi)}{1/\\xi}=\\xi f'(\\xi)$。\n又 $\\ln b-\\ln a=\\ln\\dfrac{b}{a}$，故 $f(b)-f(a)=\\xi f'(\\xi)\\ln\\dfrac{b}{a}$。\n易错提示：看到「$\\ln\\dfrac{b}{a}$」或「$\\dfrac1{\\xi}$」这类因子，基本就是柯西中值定理，配角函数取 $\\ln x$ 或 $\\dfrac1x$。\n【来源】MOCK2 第13题 · 中值定理",
+    "key": "识别为柯西中值定理，取 $g(x)=\\ln x$；验证 $g'\\ne0$ 且满足定理条件；写出 $\\dfrac{f(b)-f(a)}{\\ln b-\\ln a}=\\dfrac{f'(\\xi)}{1/\\xi}$；整理成所需结论"
+  },
+  {
+    "q": "证明：当 $x>0$ 时，$e^{x}>1+x+\\dfrac{x^{2}}{2}$。",
+    "ref": "逐次求导，用 $g''>0$、$g'(0)=0$、$g(0)=0$ 推出。\n令 $g(x)=e^{x}-1-x-\\dfrac{x^{2}}{2}$，则 $g(0)=0$，$g'(x)=e^{x}-1-x$，$g'(0)=0$，$g''(x)=e^{x}-1$。\n当 $x>0$ 时 $g''(x)>0$，故 $g'$ 在 $[0,+\\infty)$ 上严格递增，$g'(x)>g'(0)=0$。\n于是 $g$ 在 $[0,+\\infty)$ 上严格递增，$g(x)>g(0)=0$，即 $e^{x}>1+x+\\dfrac{x^{2}}{2}$。\n易错提示：这类「高阶泰勒不等式」要一阶一阶往上推：端点值全为 0，最外层导数定号，像链条一样传上去。\n【来源】MOCK3 第12题 · 不等式与泰勒估计",
+    "key": "构造 $g(x)=e^{x}-1-x-\\dfrac{x^{2}}{2}$；逐次求导：$g'(0)=0$、$g''(x)=e^{x}-1>0$；由 $g''>0$ 推 $g'>0$，再由 $g'>0$ 推 $g>0$"
+  },
+  {
+    "q": "设 $f(x)$ 在 $[0,1]$ 上连续。证明：存在 $\\xi\\in[0,1]$，使 $f(\\xi)=\\int_{0}^{1}f(x)\\,\\mathrm{d}x$。",
+    "ref": "对 $f$ 用积分中值定理。\n因 $f$ 在 $[0,1]$ 上连续，由最值定理，$f$ 在 $[0,1]$ 上取到最小值 $m$ 与最大值 $M$。\n由定积分的估值性质：$m\\le\\int_{0}^{1}f(x)\\mathrm{d}x\\le M$。\n由连续函数的介值定理，存在 $\\xi\\in[0,1]$ 使 $f(\\xi)=\\int_{0}^{1}f(x)\\mathrm{d}x$。（这正是积分中值定理）\n易错提示：也可以直接引用「积分中值定理」一句话写完；但写清「估值 + 介值」的推理链更稳，阅卷不会扣「未说明理由」。\n【来源】MOCK3 第13题 · 定积分性质",
+    "key": "用最值定理得最小值 $m$、最大值 $M$；用估值性质夹出 $m\\le\\int_0^1 f\\le M$；用介值定理得 $\\xi$"
+  }
+];
+
+
+/* banks/math/solve.js */
+
+window.QB_MATH = window.QB_MATH || {};
+/* 数学分析 · 综合解答题：34 题（由旧版工科数分刷题 App 转换） */
+window.QB_MATH.solve = [
+  {
+    "q": "给出正数 $a$ 和 $b$，使得 $\\lim\\limits_{x\\to0}\\dfrac{1}{bx-\\sin x}\\int_0^x\\dfrac{t^{2}}{\\sqrt{a+t}}\\,dt=1$。",
+    "ref": "$a=4,\\quad b=1$\n先估分子：$\\dfrac{t^2}{\\sqrt{a+t}}=\\dfrac{t^2}{\\sqrt a}\\left(1-\\dfrac{t}{2a}+o(t)\\right)$，故 $\\int_0^x\\dfrac{t^2}{\\sqrt{a+t}}dt=\\dfrac{x^3}{3\\sqrt a}+o(x^3)$。\n分母：$bx-\\sin x=bx-\\left(x-\\dfrac{x^3}{6}+o(x^3)\\right)=(b-1)x+\\dfrac{x^3}{6}+o(x^3)$。\n要使极限为有限非零值，必须 $b-1=0$，即 $b=1$，此时分母 $\\sim\\dfrac{x^3}{6}$。\n于是极限 $=\\dfrac{1/(3\\sqrt a)}{1/6}=\\dfrac{2}{\\sqrt a}=1$，得 $\\sqrt a=2$，$a=4$。\n综上 $a=4,\\ b=1$。\n易错提示：「含参极限存在且等于定值」→ 低阶项系数必须为 0，再用首个非零项对比。\n【来源】2025A 第13题 · 极限与渐近展开",
+    "key": "分子用带皮亚诺余项的展开得 $\\dfrac{x^3}{3\\sqrt a}+o(x^3)$；分母展开 $bx-\\sin x=(b-1)x+\\dfrac{x^3}{6}+o(x^3)$；由极限存在得 $b=1$；由 $\\dfrac{2}{\\sqrt a}=1$ 得 $a=4$"
+  },
+  {
+    "q": "设函数 $f(x)$ 对一切实数 $x$ 满足 $xf''(x)+3x[f'(x)]^{2}=1-e^{-x}$。若 $f(x)$ 在点 $x=0$ 处有极值，它是极大值还是极小值？",
+    "ref": "极小值\n$f$ 在 $x=0$ 取极值且可导，故 $f'(0)=0$。\n由方程 $f''(x)=\\dfrac{1-e^{-x}}{x}-3[f'(x)]^2$（$x\\ne0$），令 $x\\to0$：$\\dfrac{1-e^{-x}}{x}\\to1$，$3[f'(x)]^2\\to0$。\n故 $f''(0)=1>0$，由第二充分条件知 $f(0)$ 为极小值。\n易错提示：参数 $x$ 出现在分母上时，先解出 $f''$ 再取极限，别直接把 $x=0$ 代进方程。\n【来源】2025A 第14(1)题 · 极值判定",
+    "key": "极值点处 $f'(0)=0$；把方程改写成 $f''(x)=\\dfrac{1-e^{-x}}{x}-3[f']^2$ 并取 $x\\to0$；得 $f''(0)=1>0$，判为极小值"
+  },
+  {
+    "q": "设函数 $f(x)$ 对一切实数 $x$ 满足 $xf''(x)+3x[f'(x)]^{2}=1-e^{-x}$。若 $f(0)=f'(0)=0$，求最小的常数 $k$，使得 $\\forall x\\ge0$ 都有 $f(x)\\le kx^{2}$。",
+    "ref": "$k=\\dfrac12$\n由方程对 $x>0$：$f''(x)=\\dfrac{1-e^{-x}}{x}-3[f'(x)]^2$。\n由 $1-e^{-x}<x\\ (x>0)$ 得 $\\dfrac{1-e^{-x}}{x}<1$，故 $f''(x)<1-3[f'(x)]^2\\le1$。\n结合 $f'(0)=0$ 积分得 $f'(x)=\\int_0^xf''(t)dt<x$；再积分得 $f(x)=\\int_0^xf'(t)dt<\\dfrac{x^2}{2}$。\n取 $f(x)=\\dfrac{x^2}{2}$ 可验证 $k=\\dfrac12$ 不能再小（此时 $f''=1$、$f'=x$ 满足 $f''=1-3[f']^2$ 不成立，但以 $k<\\dfrac12$ 时对足够小的 $x$ 有 $f(x)=\\dfrac{x^2}{2}-o(x^2)>kx^2$ 说明不可改进），故最小常数 $k=\\dfrac12$。\n易错提示：由微分不等式两次积分得到二阶估计，再验证常数最优。\n【来源】2025A 第14(2)题 · 不等式与泰勒估计",
+    "key": "把方程化为 $f''(x)=\\dfrac{1-e^{-x}}{x}-3[f']^2$；用 $1-e^{-x}<x$ 得 $f''(x)<1$；两次积分得 $f'(x)<x$、$f(x)<\\dfrac{x^2}{2}$；说明 $\\dfrac12$ 不可再小，故 $k=\\dfrac12$"
+  },
+  {
+    "q": "给出 $a$ 和 $b$ 的关系，使得极限 $\\lim\\limits_{x\\to0}\\left(\\dfrac{a}{x^{2}}+\\dfrac{b}{x^{3}}\\int_{0}^{x}e^{-t^{2}}dt\\right)$ 存在。",
+    "ref": "$a+b=0$\n记 $F(x)=\\int_0^xe^{-t^2}dt$，则 $F(0)=0$，$F'(0)=1$，且 $F(x)=x-\\dfrac{x^3}{3}+O(x^5)$。\n于是 $\\dfrac{b}{x^3}F(x)=\\dfrac{b}{x^2}-\\dfrac b3+O(x^2)$。\n原式为 $\\dfrac{a}{x^2}+\\dfrac{b}{x^2}-\\dfrac b3+O(x^2)=\\dfrac{a+b}{x^2}-\\dfrac b3+O(x^2)$。\n要使极限存在，必须 $a+b=0$；此时极限为 $-\\dfrac b3$。\n易错提示：含 $1/x^2$、$1/x^3$ 的式子必须把低阶项系数消成 0。\n【来源】2025B 第13题 · 极限与渐近展开",
+    "key": "把 $\\int_0^xe^{-t^2}dt$ 展开成 $x-\\dfrac{x^3}{3}+O(x^5)$；合并同类项得 $\\dfrac{a+b}{x^2}-\\dfrac b3+O(x^2)$；由极限存在令 $a+b=0$"
+  },
+  {
+    "q": "设函数 $f(x)$ 对一切实数 $x$ 满足 $xf''(x)+3x[f'(x)]^{2}=1-e^{-x}$。若 $f(x)$ 在点 $x=c\\ (c\\ne0)$ 处有极值，证明它是极小值。",
+    "ref": "是极小值\n极值点处 $f'(c)=0$，代入方程得 $cf''(c)=1-e^{-c}$，即 $f''(c)=\\dfrac{1-e^{-c}}{c}$。\n当 $c>0$ 时 $1-e^{-c}>0$，$c>0$，故 $f''(c)>0$；当 $c<0$ 时 $1-e^{-c}<0$，$c<0$，仍有 $f''(c)>0$。\n所以 $f''(c)>0$，由第二充分条件，$f$ 在 $x=c$ 处取极小值。\n易错提示：关键是 $(1-e^{-c})$ 与 $c$ 同号，所以商恒正。\n【来源】2025B 第14(1)题 · 极值判定",
+    "key": "$f'(c)=0$，代入原方程得 $f''(c)=\\dfrac{1-e^{-c}}{c}$；分 $c>0$、$c<0$ 讨论符号，均得 $f''(c)>0$；第二充分条件 ⇒ 极小值"
+  },
+  {
+    "q": "设函数 $f(x)$ 对一切实数 $x$ 满足 $xf''(x)+3x[f'(x)]^{2}=1-e^{-x}$。若 $f(0)=f'(0)=0$，求最小的常数 $k$，使得 $\\forall x\\ge0$ 都有 $f(x)\\le kx^{2}$。",
+    "ref": "$k=\\dfrac12$\n对 $x>0$ 有 $f''(x)=\\dfrac{1-e^{-x}}{x}-3[f'(x)]^2$，由 $1-e^{-x}<x$ 得 $f''(x)<1-3[f']^2\\le1$。\n故 $f'(x)=\\int_0^xf''(t)dt<x$，$f(x)=\\int_0^xf'(t)dt<\\dfrac{x^2}{2}$，即 $k=\\dfrac12$ 时不等式成立。\n再由 $f''(0)=1$（$f''(x)\\to\\dfrac{1-e^{-x}}{x}\\to1$，$x\\to0$）知 $f(x)=\\dfrac{x^2}{2}+o(x^2)\\ (x\\to0^+)$，若 $k<\\dfrac12$，取 $x$ 充分小时 $f(x)>kx^2$，故 $k$ 不能更小，最小常数 $k=\\dfrac12$。\n易错提示：与 A 卷同一模型：微分不等式→两次积分→验证常数最优。\n【来源】2025B 第14(2)题 · 不等式与泰勒估计",
+    "key": "化为 $f''(x)=\\dfrac{1-e^{-x}}{x}-3[f']^2$；利用 $1-e^{-x}<x$ 得 $f''(x)<1$；两次积分得 $f(x)<\\dfrac{x^2}{2}$；结论 $k=\\dfrac12$（且不可再小）"
+  },
+  {
+    "q": "设 $x_1=1,\\ y_1=\\dfrac13$；$x_{n+1}=\\dfrac{1}{1+y_n},\\ y_{n+1}=\\dfrac{1}{2+x_{n+1}}\\ (n\\ge1)$。求极限 $\\lim\\limits_{n\\to\\infty}x_n$，$\\lim\\limits_{n\\to\\infty}y_n$。",
+    "ref": "$\\lim x_n=\\sqrt3-1,\\quad\\lim y_n=\\dfrac{\\sqrt3-1}{2}$\n消去 $y_n$：当 $n\\ge2$ 时 $y_n=\\dfrac{1}{2+x_n}$，故 $x_{n+1}=g(x_n)=\\dfrac{2+x_n}{3+x_n}$，且 $x_2=\\dfrac{1}{1+1/3}=\\dfrac34$。\n$g'(x)=\\dfrac{1}{(3+x)^2}$，在 $\\left[\\dfrac12,1\\right]$ 上 $g'\\le\\dfrac{1}{12.25}<1$，且 $g$ 把该区间映到自身，故 $\\{x_n\\}$ 是压缩迭代，收敛。\n设 $\\lim x_n=L$，则 $L=\\dfrac{2+L}{3+L}$，即 $L^2+2L-2=0$，取正根 $L=\\sqrt3-1$。\n由 $y_n=\\dfrac{1}{2+x_n}$ 得 $\\lim y_n=\\dfrac{1}{2+\\sqrt3-1}=\\dfrac{1}{1+\\sqrt3}=\\dfrac{\\sqrt3-1}{2}$。\n易错提示：两个递推式先消元变成一个，再用“不动点 + 压缩”判断收敛。\n【来源】2024A 第11题 · 数列收敛",
+    "key": "把 $y_n$ 代入消元，得 $x_{n+1}=\\dfrac{2+x_n}{3+x_n}$；由 $|g'|<1$（压缩映射）或单调有界说明收敛；对递推式取极限得 $L^2+2L-2=0$，$L=\\sqrt3-1$；回代求 $\\lim y_n=\\dfrac{\\sqrt3-1}{2}$"
+  },
+  {
+    "q": "在半径为 $R$ 的半球中嵌入一个长方体，其底为正方形。求该长方体的最大体积和相应各边边长。",
+    "ref": "底面边长 $\\dfrac{2\\sqrt6}{3}R$，高 $\\dfrac{\\sqrt3}{3}R$，$V_{\\max}=\\dfrac{8\\sqrt3}{9}R^{3}$\n设底面正方形半边长 $x$（$0<x<R$），高为 $h$。长方体底面圆心在半球底面上，四个上顶点落在球面上，故 $x^2+h^2=R^2$，$h=\\sqrt{R^2-x^2}$。\n$V=(2x)^2h=4x^2\\sqrt{R^2-x^2}$。\n$V'(x)=8x\\sqrt{R^2-x^2}+4x^2\\cdot\\dfrac{-x}{\\sqrt{R^2-x^2}}=\\dfrac{4x\\left[2(R^2-x^2)-x^2\\right]}{\\sqrt{R^2-x^2}}$。\n令 $V'=0$ 得 $x^2=\\dfrac{2R^2}{3}$；$x<\\dfrac{\\sqrt6}{3}R$ 时 $V'>0$，$x>\\dfrac{\\sqrt6}{3}R$ 时 $V'<0$，故为最大值点。\n于是底面边长 $2x=\\dfrac{2\\sqrt6}{3}R$，高 $h=\\sqrt{R^2-\\dfrac{2R^2}{3}}=\\dfrac{\\sqrt3}{3}R$，$V_{\\max}=4\\cdot\\dfrac{2R^2}{3}\\cdot\\dfrac{R}{\\sqrt3}=\\dfrac{8\\sqrt3}{9}R^3$。\n易错提示：关键是“上顶点在球面上”这一约束 $x^2+h^2=R^2$，别把 $h$ 与 $x$ 混成一个。\n【来源】2024A 第12题 · 最值应用",
+    "key": "设底边半长 $x$、高 $h$，由 $x^2+h^2=R^2$ 建立约束；写出 $V=4x^2\\sqrt{R^2-x^2}$；求导并解 $V'=0$ 得 $x^2=\\dfrac{2R^2}{3}$；给出底边 $\\dfrac{2\\sqrt6}{3}R$、高 $\\dfrac{\\sqrt3}{3}R$、$V_{\\max}=\\dfrac{8\\sqrt3}{9}R^3$"
+  },
+  {
+    "q": "设 $f(x)$ 在 $[1,+\\infty)$ 上可导，满足 $f(1)=1$，且 $0<f'(x)\\le\\dfrac{1}{x^{2}+f^{2}(x)},\\ \\forall x\\ge1$。证明：$\\lim\\limits_{x\\to+\\infty}f(x)=A$ 存在，且 $A\\le1+\\dfrac\\pi4$。",
+    "ref": "极限存在且 $A\\le1+\\dfrac{\\pi}{4}$\n因 $f'(x)>0$，$f$ 单调递增，故 $f(x)\\ge f(1)=1\\ (x\\ge1)$。\n于是 $x^2+f^2(x)\\ge x^2+1$，$f'(x)\\le\\dfrac{1}{x^2+1}$。\n对任意 $x\\ge1$：$f(x)=1+\\int_1^xf'(t)dt\\le1+\\int_1^{x}\\dfrac{dt}{1+t^2}\\le1+\\int_1^{+\\infty}\\dfrac{dt}{1+t^2}=1+\\left(\\dfrac\\pi2-\\dfrac\\pi4\\right)=1+\\dfrac\\pi4$。\n故 $f$ 单调递增且有上界 $1+\\dfrac\\pi4$，由单调有界准则 $A=\\lim\\limits_{x\\to+\\infty}f(x)$ 存在，且 $A\\le1+\\dfrac\\pi4$。\n易错提示：先用 $f\\ge f(1)$ 把二元放缩成一元，再积分估上界。\n【来源】2024B 第11题 · 单调有界与积分估计",
+    "key": "由 $f'>0$ 得 $f$ 递增，从而 $f(x)\\ge1$；用 $f\\ge1$ 放缩 $f'\\le\\dfrac{1}{x^2+1}$；积分估计 $f(x)\\le1+\\int_1^{+\\infty}\\dfrac{dt}{1+t^2}$；算出 $1+\\dfrac\\pi4$，用单调有界准则得存在性"
+  },
+  {
+    "q": "在半径为 $R$ 的球内嵌入一个圆柱体，使其表面积最大，求该圆柱的高和表面积。",
+    "ref": "$h=2R\\sqrt{\\dfrac{5-\\sqrt5}{10}}$，$S_{\\max}=(1+\\sqrt5)\\pi R^{2}$\n设底面半径 $r$、高 $h$，则 $r^2+\\dfrac{h^2}{4}=R^2$，$h=2\\sqrt{R^2-r^2}$。\n表面积 $S=2\\pi r^2+2\\pi rh=2\\pi r^2+4\\pi r\\sqrt{R^2-r^2}$。\n$S'(r)=4\\pi r+4\\pi\\left[\\sqrt{R^2-r^2}-\\dfrac{r^2}{\\sqrt{R^2-r^2}}\\right]=0$ 得 $r\\sqrt{R^2-r^2}=2r^2-R^2$。\n两边平方（记 $u=r^2$）：$u(R^2-u)=(2u-R^2)^2$，即 $5u^2-5R^2u+R^4=0$，得 $u=\\dfrac{5\\pm\\sqrt5}{10}R^2$；由 $2u>R^2$ 取 $u=\\dfrac{5+\\sqrt5}{10}R^2$。\n于是 $h=2R\\sqrt{\\dfrac{5-\\sqrt5}{10}}$，$S_{\\max}=2\\pi u+4\\pi\\sqrt{u(R^2-u)}=(1+\\sqrt5)\\pi R^2$。\n易错提示：内接圆柱用 $r^2+\\dfrac{h^2}{4}=R^2$；求导后会出现根式方程，平方前先确认 $2r^2>R^2$。\n【来源】2024B 第12题 · 最值应用",
+    "key": "由 $r^2+\\dfrac{h^2}{4}=R^2$ 建立约束；写出 $S=2\\pi r^2+4\\pi r\\sqrt{R^2-r^2}$；求导得 $r\\sqrt{R^2-r^2}=2r^2-R^2$ 并平方求 $r^2$；取 $r^2=\\dfrac{5+\\sqrt5}{10}R^2$，算 $h$ 与 $S_{\\max}=(1+\\sqrt5)\\pi R^2$"
+  },
+  {
+    "q": "设 $x_1=10$，$x_{n+1}=\\sqrt{6+x_n}\\ (n=1,2,\\cdots)$，请问数列 $\\{x_n\\}$ 的极限是否存在？若存在请计算这个极限。",
+    "ref": "存在，$\\lim\\limits_{n\\to\\infty}x_n=3$\n$x_1=10>3$。设 $x_n>3$，则 $\\sqrt{6+x_n}<x_n\\iff6+x_n<x_n^2\\iff(x_n-3)(x_n+2)>0$，在 $x_n>3$ 时成立，故 $x_{n+1}<x_n$，且归纳得 $x_n>3$。\n于是 $\\{x_n\\}$ 单调递减且下界为 3，由单调有界准则收敛。\n设 $\\lim x_n=A\\ge3$，对 $A=\\sqrt{6+A}$ 两边平方得 $A^2-A-6=0$，$A=3$（$-2$ 舍去）。\n易错提示：递推式 $\\sqrt{6+x}$ 的不动点是 3 与 $-2$，由初值 10 判定递减。\n【来源】2023A 第1题 · 数列收敛",
+    "key": "证明 $x_n>3$（归纳）；作差/比较 $\\sqrt{6+x_n}<x_n\\iff(x_n-3)(x_n+2)>0$ 得单调递减；单调有界准则得收敛；取极限解 $A^2-A-6=0$ 得 3"
+  },
+  {
+    "q": "设 $f(x)$ 在点 $x=0$ 的邻域内二阶可导，且 $\\lim\\limits_{x\\to0}\\dfrac{\\sin x+xf(x)}{x^{3}}=0$。求 $f(0),f'(0),f''(0)$ 的值。",
+    "ref": "$f(0)=-1,\\ f'(0)=0,\\ f''(0)=\\dfrac13$\n$\\sin x=x-\\dfrac{x^3}{6}+o(x^3)$，$f(x)=f(0)+f'(0)x+\\dfrac{f''(0)}{2}x^2+o(x^2)$。\n$\\sin x+xf(x)=\\left[1+f(0)\\right]x+f'(0)x^2+\\left[\\dfrac{f''(0)}{2}-\\dfrac16\\right]x^3+o(x^3)$。\n由极限为 0（分母 $x^3$）：$1+f(0)=0$，$f'(0)=0$，$\\dfrac{f''(0)}{2}-\\dfrac16=0$。\n得 $f(0)=-1$，$f'(0)=0$，$f''(0)=\\dfrac13$。\n易错提示：极限为 0 意味着分子比 $x^3$ 高阶，逐个低阶系数必须为 0。\n【来源】2023A 第2题 · 泰勒公式",
+    "key": "把 $\\sin x$ 与 $f(x)$ 都展开到三阶/二阶；按 $x$、$x^2$、$x^3$ 的系数为 0 列方程；得 $f(0)=-1$；得 $f'(0)=0$、$f''(0)=\\dfrac13$"
+  },
+  {
+    "q": "试说明摆线 $\\begin{cases}x=a(t-\\sin t)\\\\ y=a(1-\\cos t)\\end{cases},\\ t\\in[0,2\\pi]$ 所确定的函数 $y=y(x)$ 是凹函数。",
+    "ref": "证明 $y''(x)<0$，故为凹函数\n$x'(t)=a(1-\\cos t)\\ge0$，故 $x$ 严格递增，$y$ 可看成 $x$ 的函数（$t\\in(0,2\\pi)$ 时 $x'>0$）。\n$\\dfrac{dy}{dx}=\\dfrac{a\\sin t}{a(1-\\cos t)}=\\dfrac{\\sin t}{1-\\cos t}=\\cot\\dfrac t2$。\n$\\dfrac{d^2y}{dx^2}=\\dfrac{\\dfrac{d}{dt}\\cot\\dfrac t2}{\\dfrac{dx}{dt}}=\\dfrac{-\\dfrac12\\csc^2\\dfrac t2}{a(1-\\cos t)}<0$。\n故曲线是凹函数（$y''<0$）。\n易错提示：判断凹凸用参数方程二阶导公式，分子 $\\csc^2>0$、分母 $x'>0$，符号只看负号。\n【来源】2023A 第3题 · 导数与函数形态",
+    "key": "说明 $x'(t)>0$（$t\\in(0,2\\pi)$）使 $y$ 是 $x$ 的函数；一阶导 $\\dfrac{dy}{dx}=\\cot\\dfrac t2$；二阶导 $\\dfrac{d^2y}{dx^2}=\\dfrac{(\\cot\\frac t2)'}{x'}<0$；结论：凹函数"
+  },
+  {
+    "q": "求曲线 $y=\\int_{0}^{x}n\\sqrt{\\sin t}\\,dt$ 的全长，其中 $x\\in[0,n\\pi]$，$n$ 为正整数。",
+    "ref": "原卷题面有笔误：在 $(\\pi,2\\pi)$ 上 $\\sin t<0$ 使被积函数无实值。按一个“拱段” $x\\in[0,\\pi]$ 计算，弧长 $L=4$；若按 $n$ 段累加则为 $4\\left\\lfloor\\dfrac{n+1}{2}\\right\\rfloor$。\n按题面 $y'=n\\sqrt{\\sin t}$ 时，$t\\in(\\pi,2\\pi)$ 内 $\\sin t<0$，被积函数在实数范围内无意义，故原题区间 $[0,n\\pi]$ 必为笔误。\n取一个有效拱段 $x\\in[0,\\pi]$（即 $n=1$ 的情形，与 2025 A 卷第 7 题一致）：$y'=\\sqrt{\\sin x}$，$ds=\\sqrt{1+\\sin x}\\,dx$。\n$L=\\int_0^{\\pi}\\left(\\sin\\dfrac x2+\\cos\\dfrac x2\\right)dx=4$。\n若把 $[0,n\\pi]$ 中每段 $\\sin t\\ge0$ 的拱段都算上，则共 $\\left\\lfloor\\dfrac{n+1}{2}\\right\\rfloor$ 段，总长为其 4 倍。\n易错提示：弧长先把 $1+y'^2$ 化简成完全平方，再积分。\n【来源】2023A 第4题 · 定积分应用",
+    "key": "写出 $ds=\\sqrt{1+y'^2}\\,dx$；指出 $\\sin t<0$ 处无实义（原卷笔误）；对一拱段用 $1+\\sin x=\\left(\\sin\\frac x2+\\cos\\frac x2\\right)^2$ 积分；得 $L=4$"
+  },
+  {
+    "q": "设 $x_1=1$，$x_{n+1}=\\sqrt{4+3x_n},\\ n=1,2,\\cdots$。问数列 $\\{x_n\\}$ 是否收敛，若收敛求 $\\lim\\limits_{n\\to\\infty}x_n$。",
+    "ref": "收敛，$\\lim\\limits_{n\\to\\infty}x_n=4$\n归纳证 $x_n<4$：$x_1=1<4$；若 $x_n<4$，则 $x_{n+1}=\\sqrt{4+3x_n}<\\sqrt{16}=4$。\n归纳证单调递增：$x_{n+1}>x_n\\iff4+3x_n>x_n^2\\iff(x_n-4)(x_n+1)<0$，在 $0<x_n<4$ 时成立。\n故 $\\{x_n\\}$ 单调递增有上界 4，收敛。设极限 $A$，则 $A=\\sqrt{4+3A}$，$A^2-3A-4=0$，$A=4$（$-1$ 舍去）。\n易错提示：先猜不动点 4，再证“小于 4 且递增”，一气呵成。\n【来源】2023B 第1题 · 数列收敛",
+    "key": "用归纳法证明 $x_n<4$；由 $(x_n-4)(x_n+1)<0$ 证明单调递增；单调有界准则 ⇒ 收敛；取极限解 $A^2-3A-4=0$ 得 4"
+  },
+  {
+    "q": "设 $\\begin{cases}x=\\int_{0}^{t}f(u^{2})\\,du\\\\ y=\\left[f(t^{2})\\right]^{2}\\end{cases}$，其中 $f(u)$ 具有二阶导数且 $f(u)\\ne0$，求 $\\dfrac{d^{2}y}{dx^{2}}$。",
+    "ref": "$\\dfrac{d^{2}y}{dx^{2}}=\\dfrac{8t^{2}f''(t^{2})+4f'(t^{2})}{f(t^{2})}$\n$\\dfrac{dx}{dt}=f(t^2)$，$\\dfrac{dy}{dt}=2f(t^2)\\cdot f'(t^2)\\cdot2t=4tf(t^2)f'(t^2)$。\n$\\dfrac{dy}{dx}=\\dfrac{4tf(t^2)f'(t^2)}{f(t^2)}=4tf'(t^2)$。\n$\\dfrac{d^2y}{dx^2}=\\dfrac{\\dfrac{d}{dt}\\left[4tf'(t^2)\\right]}{f(t^2)}=\\dfrac{4f'(t^2)+4t\\cdot2tf''(t^2)}{f(t^2)}=\\dfrac{8t^2f''(t^2)+4f'(t^2)}{f(t^2)}$。\n易错提示：二阶导的分子要先对 $t$ 求导（含 $f''$ 项），最后才除 $dx/dt$。\n【来源】2023B 第2题 · 参数方程求导",
+    "key": "由变限积分得 $dx/dt=f(t^2)$；链式法则求 $dy/dt=4tf(t^2)f'(t^2)$；约去 $f(t^2)$ 得 $dy/dx=4tf'(t^2)$；再对 $t$ 求导并除 $f(t^2)$，得含 $8t^2f''$ 的结果"
+  },
+  {
+    "q": "已知函数 $y(x)$ 由方程 $x^{3}+y^{3}-3x+3y-2=0$ 确定，求 $y(x)$ 的极值。",
+    "ref": "极小值 $y(-1)=0$，极大值 $y(1)=1$\n两边对 $x$ 求导：$3x^2+3y^2y'-3+3y'=0$，即 $y'=\\dfrac{1-x^2}{1+y^2}$。\n令 $y'=0$ 得 $x=\\pm1$。代回原方程：$x=1$ 时 $y^3+3y-4=0$，$y=1$；$x=-1$ 时 $y^3+3y=0$，$y=0$。\n再求导：$y''=\\dfrac{-2x(1+y^2)-(1-x^2)\\cdot2yy'}{(1+y^2)^2}$。在 $(1,1)$ 处 $y'=0$，$y''=\\dfrac{-4}{4}=-1<0$，故 $y(1)=1$ 为极大值。\n在 $(-1,0)$ 处 $y''=\\dfrac{2}{1}=2>0$，故 $y(-1)=0$ 为极小值。\n易错提示：隐函数极值：先 $y'=0$ 找点，再用 $y''$ 符号判极大极小（不要用 $x$ 直接判）。\n【来源】2023B 第3题 · 隐函数极值",
+    "key": "隐函数求导得 $y'=\\dfrac{1-x^2}{1+y^2}$；令 $y'=0$ 得 $x=\\pm1$ 并求对应 $y$；求 $y''$ 判号；极大值 $y(1)=1$，极小值 $y(-1)=0$"
+  },
+  {
+    "q": "求圆盘 $x^{2}+y^{2}\\le a^{2}$ 绕 $x=-b\\ (b>a>0)$ 旋转所成旋转体的体积。",
+    "ref": "$V=2\\pi^{2}a^{2}b$\n用古尔丁（Pappus）定理：$V=2\\pi\\bar d\\cdot S$，其中圆盘面积 $S=\\pi a^2$，形心（圆心）到转轴 $x=-b$ 的距离 $\\bar d=b$。\n故 $V=2\\pi b\\cdot\\pi a^2=2\\pi^2a^2b$。\n（也可用柱壳法：$V=2\\pi\\int_{-a}^{a}(x+b)\\cdot2\\sqrt{a^2-x^2}dx$，奇函数项积分为 0，剩下 $4\\pi b\\int_0^a\\sqrt{a^2-x^2}dx=4\\pi b\\cdot\\dfrac{\\pi a^2}{4}=2\\pi^2a^2b$。）\n易错提示：圆绕平行轴旋转 = 圆环体，$V=2\\pi^2a^2b$ 值得直接记住。\n【来源】2023B 第4题 · 定积分应用",
+    "key": "识别可用古尔丁定理（形心到轴距离 $b$，面积 $\\pi a^2$）；或用柱壳法写出 $V=2\\pi\\int_{-a}^{a}(x+b)\\sqrt{a^2-x^2}dx$；利用奇偶性算出体积；结果 $2\\pi^2a^2b$"
+  },
+  {
+    "q": "设 $x_1=2$，且 $x_{n+1}=\\dfrac{3(1+x_n)}{3+x_n}\\ (n=2,3,\\cdots)$。证明数列 $\\{x_n\\}$ 收敛，并求 $\\lim\\limits_{n\\to\\infty}x_n$。",
+    "ref": "收敛，$\\lim\\limits_{n\\to\\infty}x_n=\\sqrt3$\n$f(x)=\\dfrac{3(1+x)}{3+x}$，$f'(x)=\\dfrac{6}{(3+x)^2}>0$，$f$ 递增；由 $f(x)-x=\\dfrac{3- x^2}{3+x}$ 知 $x>\\sqrt3$ 时 $f(x)<x$。\n$x_1=2>\\sqrt3$，且 $x>\\sqrt3$ 时 $f(x)=\\dfrac{3(1+x)}{3+x}>\\sqrt3$（等价于 $3+3x>3\\sqrt3+\\sqrt3x$，成立），故归纳得 $x_n>\\sqrt3$ 且递减。\n由单调有界准则收敛。设极限 $A$，则 $A=\\dfrac{3(1+A)}{3+A}$，即 $A^2=3$，$A=\\sqrt3$。\n易错提示：分式线性递推的不动点就是极限，先用“$f(x)-x$”的符号定单调方向。\n【来源】2022A 第1题 · 数列收敛",
+    "key": "构造 $f(x)=\\dfrac{3(1+x)}{3+x}$ 并判其单调；用 $f(x)-x=\\dfrac{3-x^2}{3+x}$ 说明 $x>\\sqrt3$ 时递减；归纳证 $x_n>\\sqrt3$（有下界）；取极限解 $A^2=3$ 得 $\\sqrt3$"
+  },
+  {
+    "q": "设曲线 $y=y(x)$ 由方程 $y=1-xe^{y}$ 所确定，求它在点 $(0,1)$ 处的切线方程，并求 $\\dfrac{d^{2}y}{dx^{2}}\\Big|_{(0,1)}$。",
+    "ref": "切线 $y=1-ex$；$\\dfrac{d^{2}y}{dx^{2}}\\Big|_{(0,1)}=2e^{2}$\n验证：$x=0$ 时 $y=1$，点在曲线上。两边对 $x$ 求导：$y'=-e^y-xe^yy'$，即 $y'=\\dfrac{-e^y}{1+xe^y}$，在 $(0,1)$ 处 $y'=-e$。\n切线：$y-1=-e(x-0)$，即 $y=1-ex$。\n再对 $x$ 求导：$y''(1+xe^y)+y'(e^y+xe^yy')=-e^yy'$，代入 $x=0,y=1,y'=-e$：$y''-e^2=e^2$。\n故 $y''|_{(0,1)}=2e^2$。\n易错提示：隐函数二阶导要“整式再求导”，把 $y'$ 代入而非解出 $y'$ 再求导更省事。\n【来源】2022A 第2题 · 隐函数求导",
+    "key": "隐函数求导得 $y'=\\dfrac{-e^y}{1+xe^y}$，在 $(0,1)$ 处为 $-e$；切线方程 $y=1-ex$；二阶导再求导（注意乘积项）；得 $2e^2$"
+  },
+  {
+    "q": "求函数 $f(x)=x+\\dfrac{x}{x^{2}-1}$ 的单调区间、极值以及凹凸区间和拐点（要求列表）。",
+    "ref": "增区间 $(-\\infty,-\\sqrt3),(\\sqrt3,+\\infty)$；减区间 $(-\\sqrt3,-1),(-1,1),(1,\\sqrt3)$；极大值 $f(-\\sqrt3)=-\\dfrac{3\\sqrt3}{2}$，极小值 $f(\\sqrt3)=\\dfrac{3\\sqrt3}{2}$；凸区间 $(-1,0),(1,+\\infty)$，凹区间 $(-\\infty,-1),(0,1)$；拐点 $(0,0)$\n定义域 $x\\ne\\pm1$。$f'(x)=1-\\dfrac{x^2+1}{(x^2-1)^2}=\\dfrac{x^2(x^2-3)}{(x^2-1)^2}$。\n$f'$ 的符号由 $x^2-3$ 决定：$|x|>\\sqrt3$ 时 $f'>0$，$|x|<\\sqrt3$ 且 $x\\ne\\pm1$ 时 $f'<0$。故增区间 $(-\\infty,-\\sqrt3),(\\sqrt3,+\\infty)$，减区间 $(-\\sqrt3,-1),(-1,1),(1,\\sqrt3)$。\n极大值 $f(-\\sqrt3)=-\\dfrac{3\\sqrt3}{2}$，极小值 $f(\\sqrt3)=\\dfrac{3\\sqrt3}{2}$。\n$f''(x)=\\dfrac{2x(x^2+3)}{(x^2-1)^3}$：$x>1$ 或 $-1<x<0$ 时 $f''>0$（凸）；$0<x<1$ 或 $x<-1$ 时 $f''<0$（凹）。\n拐点：$x=0$ 处 $f''$ 变号，$f(0)=0$，拐点为 $(0,0)$。\n易错提示：先求导化简成乘积形式，单调性只看 $x^2-3$，凹凸只看 $2x(x^2-3)$ 类因子。\n【来源】2022A 第3题 · 导数与函数形态",
+    "key": "求导化简 $f'(x)=\\dfrac{x^2(x^2-3)}{(x^2-1)^2}$；列表讨论单调性并给极值 $\\pm\\dfrac{3\\sqrt3}{2}$；求 $f''(x)=\\dfrac{2x(x^2+3)}{(x^2-1)^3}$；凹凸区间与拐点 $(0,0)$"
+  },
+  {
+    "q": "求双纽线 $r^{2}=a^{2}\\cos(2\\theta)$ 所围成图形的面积。",
+    "ref": "$S=a^{2}$\n双纽线有两叶，$\\theta\\in\\left[-\\dfrac\\pi4,\\dfrac\\pi4\\right]$ 与 $\\left[\\dfrac{3\\pi}{4},\\dfrac{5\\pi}{4}\\right]$，由对称性取两叶：$S=2\\cdot2\\cdot\\dfrac12\\int_0^{\\pi/4}a^2\\cos2\\theta\\,d\\theta$。\n$S=2a^2\\left[\\dfrac{\\sin2\\theta}{2}\\right]_0^{\\pi/4}=2a^2\\cdot\\dfrac12=a^2$。\n易错提示：双纽线面积恒为 $a^2$，但步骤里要体现“两叶 × 对称”的系数。\n【来源】2022A 第4题 · 定积分应用",
+    "key": "确定 $\\theta$ 范围 $\\left[-\\dfrac\\pi4,\\dfrac\\pi4\\right]$ 与对称的另一叶；面积公式 $S=\\dfrac12\\int r^2d\\theta$；结果 $a^2$"
+  },
+  {
+    "q": "设心脏线方程为 $r=a(1+\\cos\\theta)$（其中 $r=\\sqrt{x^2+y^2}$，$\\theta=\\arctan\\dfrac yx$ 为极坐标）。求心脏线上斜率为 1 的切线。",
+    "ref": "$y=x+a$；$y=x+\\dfrac{3\\sqrt3-5}{4}a$；$y=x-\\dfrac{5+3\\sqrt3}{4}a$\n$\\dfrac{dy}{dx}=\\dfrac{r'\\sin\\theta+r\\cos\\theta}{r'\\cos\\theta-r\\sin\\theta}=-\\dfrac{\\cos\\theta+\\cos2\\theta}{\\sin\\theta+\\sin2\\theta}$（$r'=-a\\sin\\theta$）。\n令其等于 1：$\\cos\\theta+\\cos2\\theta+\\sin\\theta+\\sin2\\theta=0$，解得 $\\theta_1=\\dfrac\\pi2,\\ \\theta_2=\\dfrac{7\\pi}{6},\\ \\theta_3=\\dfrac{11\\pi}{6}$。\n$\\theta_1=\\dfrac\\pi2$：点 $(0,a)$，切线 $y=x+a$。\n$\\theta_2=\\dfrac{7\\pi}6$：$r=a\\left(1-\\dfrac{\\sqrt3}{2}\\right)$，点 $\\left(-\\dfrac{\\sqrt3(2-\\sqrt3)}{4}a,\\ -\\dfrac{2-\\sqrt3}{4}a\\right)$，切线 $y=x+\\dfrac{3\\sqrt3-5}{4}a$。\n$\\theta_3=\\dfrac{11\\pi}6$：点 $\\left(\\dfrac{2\\sqrt3+3}{4}a,\\ -\\dfrac{2+\\sqrt3}{4}a\\right)$，切线 $y=x-\\dfrac{5+3\\sqrt3}{4}a$。\n易错提示：极坐标曲线求“给定斜率”的切线，本质是解三角方程，注意心脏线有三处。\n【来源】2021A 第6(1)题 · 导数与切线",
+    "key": "写出极坐标斜率公式并令其等于 1；解三角方程得 $\\theta=\\dfrac\\pi2,\\dfrac{7\\pi}6,\\dfrac{11\\pi}6$；求各点坐标并用点斜式写切线；三条切线 $y=x+a$、$y=x+\\dfrac{3\\sqrt3-5}{4}a$、$y=x-\\dfrac{5+3\\sqrt3}{4}a$"
+  },
+  {
+    "q": "求心脏线 $r=a(1+\\cos\\theta)$ 的全长。",
+    "ref": "$8a$\n$x(\\theta)=r\\cos\\theta,\\ y(\\theta)=r\\sin\\theta$，故 $ds=\\sqrt{r^2+r'^2}\\,d\\theta$。\n$r^2+r'^2=a^2(1+\\cos\\theta)^2+a^2\\sin^2\\theta=2a^2(1+\\cos\\theta)=4a^2\\cos^2\\dfrac\\theta2$。\n$L=2\\int_0^{\\pi}2a\\cos\\dfrac\\theta2d\\theta=8a$。\n易错提示：心脏线全长 $8a$、面积 $\\dfrac{3\\pi a^2}{2}$，都属于常见结论。\n【来源】2021A 第6(2)题 · 定积分应用",
+    "key": "用 $ds=\\sqrt{r^2+r'^2}\\,d\\theta$；化简 $r^2+r'^2=4a^2\\cos^2\\dfrac\\theta2$；注意对称（$\\theta$ 从 $-\\pi$ 到 $\\pi$）得 $8a$"
+  },
+  {
+    "q": "已知 $f(x)=\\begin{cases}e^{-\\frac{1}{x^{2}}},&x\\ne0\\\\ 0,&x=0\\end{cases}$。试给出 $f(x)$ 带皮亚诺余项的 $n$ 阶麦克劳林展开。",
+    "ref": "$f(x)=o(x^{n})\\ (x\\to0)$，即所有麦克劳林系数均为 0\n先算 $f'(0)=\\lim\\limits_{x\\to0}\\dfrac{e^{-1/x^2}}{x}=0$（令 $t=\\dfrac1x$，$\\dfrac{t}{e^{t^2}}\\to0$）。\n对 $x\\ne0$，$f'(x)=\\dfrac{2}{x^{3}}e^{-1/x^{2}}$；归纳可证 $f^{(n)}(x)=P_n\\left(\\dfrac1x\\right)e^{-1/x^2}$，其中 $P_n$ 为多项式。\n于是 $f^{(n+1)}(0)=\\lim\\limits_{x\\to0}\\dfrac{P_n(1/x)e^{-1/x^2}}{x}=0$，归纳得 $f^{(n)}(0)=0$ 对一切 $n$ 成立。\n故麦克劳林展开为 $f(x)=0+0\\cdot x+\\cdots+0\\cdot x^n+o(x^n)=o(x^n)$。\n易错提示：$e^{-1/x^2}$ 是“无穷可微但麦克劳林级数恒为 0”的经典反例，务必写 $o(x^n)$。\n【来源】2021A 第10题 · 泰勒公式",
+    "key": "先证 $f'(0)=0$（用 $t=1/x$ 与指数压制幂）；归纳证明 $f^{(n)}(x)=P_n(1/x)e^{-1/x^2}$；由此得 $f^{(n)}(0)=0$ 对一切 $n$；结论 $f(x)=o(x^n)$"
+  },
+  {
+    "q": "求椭圆 $\\dfrac{x^{2}}{a^{2}}+\\dfrac{y^{2}}{b^{2}}=1$ 的斜率为 1 的切线。",
+    "ref": "$y=x\\pm\\sqrt{a^{2}+b^{2}}$\n设切线 $y=x+c$，代入椭圆：$(a^2+b^2)x^2+2a^2cx+a^2(c^2-b^2)=0$。\n相切 $\\Leftrightarrow\\Delta=0$：$4a^4c^2-4(a^2+b^2)a^2(c^2-b^2)=0$。\n化简 $c^2b^2=(a^2+b^2)b^2$，得 $c^2=a^2+b^2$，$c=\\pm\\sqrt{a^2+b^2}$。\n切线为 $y=x\\pm\\sqrt{a^2+b^2}$。\n易错提示：椭圆斜率为 $k$ 的切线可查公式 $c^2=a^2k^2+b^2$，$k=1$ 即 $a^2+b^2$。\n【来源】2021B 第6(1)题 · 导数与切线",
+    "key": "设 $y=x+c$ 代入椭圆得二次方程；令判别式为 0；解出 $c^2=a^2+b^2$"
+  },
+  {
+    "q": "求由椭圆 $\\dfrac{x^{2}}{a^{2}}+\\dfrac{y^{2}}{b^{2}}=1$ 所围成的平面图形的面积。",
+    "ref": "$\\pi ab$\n取参数 $x=a\\cos t,\\ y=b\\sin t,\\ t\\in[0,2\\pi]$，面积 $S=\\int y\\,dx$ 的一半乘 2。\n$S=4\\int_0^{\\pi/2}b\\sin t\\,d(-a\\cos t)=4ab\\int_0^{\\pi/2}\\sin^2tdt=4ab\\cdot\\dfrac\\pi4=\\pi ab$。\n易错提示：椭圆面积 $\\pi ab$；推导里注意 $dx=-a\\sin t\\,dt$ 的符号与象限对称。\n【来源】2021B 第6(2)题 · 定积分应用",
+    "key": "用参数方程 $x=a\\cos t,\\ y=b\\sin t$；面积公式并用对称 $S=4ab\\int_0^{\\pi/2}\\sin^2t$；结果 $\\pi ab$"
+  },
+  {
+    "q": "已知 $f(x)=\\begin{cases}e^{-\\frac{1}{(x-1)^{2}}},&x\\ne1\\\\ 0,&x=1\\end{cases}$。求 $f(x)$ 在 $x=1$ 处带皮亚诺余项的 $n$ 阶泰勒公式。",
+    "ref": "$f(x)=o\\left((x-1)^{n}\\right)\\ (x\\to1)$，即各阶导数 $f^{(k)}(1)=0$\n令 $u=x-1$，则问题化为 $g(u)=e^{-1/u^{2}}\\ (u\\ne0),\\ g(0)=0$ 在 0 处的展开。\n对 $u\\ne0$，$g'(u)=\\dfrac{2}{u^3}e^{-1/u^2}$，归纳得 $g^{(n)}(u)=P_n\\left(\\dfrac1u\\right)e^{-1/u^2}$（$P_n$ 为多项式）。\n$g^{(n+1)}(0)=\\lim\\limits_{u\\to0}\\dfrac{P_n(1/u)e^{-1/u^2}}{u}=0$（指数压制幂），故 $g^{(k)}(0)=0$ 对一切 $k$。\n所以 $f(x)=0+0\\cdot(x-1)+\\cdots+o\\left((x-1)^n\\right)=o\\left((x-1)^n\\right)$。\n易错提示：与 2021A 第 10 题是同一模型，只是展开点平移到 $x=1$。\n【来源】2021B 第10题 · 泰勒公式",
+    "key": "换元 $u=x-1$ 转化为 0 处展开；归纳 $g^{(n)}(u)=P_n(1/u)e^{-1/u^2}$；证明 $g^{(k)}(0)=0$（指数压制幂）；得 $f(x)=o((x-1)^n)$"
+  },
+  {
+    "q": "求由曲线 $y=x^{2}$ 与 $y=2-x^{2}$ 所围平面图形的面积，以及该图形绕 $x$ 轴旋转所得旋转体的体积。",
+    "ref": "面积 $\\dfrac83$；体积 $\\dfrac{16\\pi}{3}$。\n联立 $x^{2}=2-x^{2}$ 得交点 $x=\\pm1$，在 $[-1,1]$ 上 $2-x^{2}\\ge x^{2}$。\n面积 $S=\\int_{-1}^{1}\\left[(2-x^{2})-x^{2}\\right]\\mathrm{d}x=\\int_{-1}^{1}(2-2x^{2})\\mathrm{d}x=\\left[2x-\\dfrac{2x^{3}}{3}\\right]_{-1}^{1}=\\dfrac83$。\n体积 $V=\\pi\\int_{-1}^{1}\\left[(2-x^{2})^{2}-(x^{2})^{2}\\right]\\mathrm{d}x=\\pi\\int_{-1}^{1}(4-4x^{2})\\,\\mathrm{d}x$。\n$V=\\pi\\left[4x-\\dfrac{4x^{3}}{3}\\right]_{-1}^{1}=\\pi\\cdot\\dfrac{16}{3}=\\dfrac{16\\pi}{3}$。\n易错提示：绕 $x$ 轴旋转时是「垫圈法」：$V=\\pi\\int(R^{2}-r^{2})\\mathrm{d}x$，忘掉减内半径是高频错误。\n【来源】MOCK1 第14题 · 定积分应用",
+    "key": "求交点 $x=\\pm1$ 并判断上下曲线；面积用上减下积分，得 $\\dfrac83$；旋转体体积用外半径平方减内半径平方；算出体积 $\\dfrac{16\\pi}{3}$"
+  },
+  {
+    "q": "讨论函数 $f(x)=xe^{-x}$ 的单调区间、极值、凹凸区间、拐点与渐近线，并画出草图。",
+    "ref": "在 $(-\\infty,1)$ 增、$(1,+\\infty)$ 减，极大值 $f(1)=\\dfrac1e$；$(-\\infty,2)$ 上凸、$(2,+\\infty)$ 下凸，拐点 $\\left(2,\\dfrac{2}{e^{2}}\\right)$；$x\\to+\\infty$ 有水平渐近线 $y=0$。\n$f'(x)=(1-x)e^{-x}$：$x<1$ 时 $f'>0$，$x>1$ 时 $f'<0$，故极大值为 $f(1)=\\dfrac1e$，无极大以外的极值点。\n$f''(x)=(x-2)e^{-x}$：$x<2$ 时 $f''<0$（上凸），$x>2$ 时 $f''>0$（下凸），拐点为 $\\left(2,\\dfrac{2}{e^{2}}\\right)$。\n$\\lim\\limits_{x\\to+\\infty}xe^{-x}=0$，故 $y=0$ 是 $x\\to+\\infty$ 方向的水平渐近线；$x\\to-\\infty$ 时 $f\\to-\\infty$，无其他渐近线。\n作图：从第三象限上升，过原点后继续增到 $\\left(1,\\dfrac1e\\right)$，再减并趋于 $x$ 轴。\n易错提示：$xe^{-x}$ 是「$\\infty\\cdot0$」的典型：求极限要化成 $\\dfrac{x}{e^{x}}$ 再用洛必达或用「指数增长快于幂」。\n【来源】MOCK1 第15题 · 导数与函数形态",
+    "key": "求 $f'(x)=(1-x)e^{-x}$，得单调区间与极大值 $\\dfrac1e$；求 $f''(x)=(x-2)e^{-x}$，定凹凸区间；拐点 $\\left(2,\\dfrac{2}{e^{2}}\\right)$；极限 $\\lim\\limits_{x\\to+\\infty}xe^{-x}=0$ 给出水平渐近线 $y=0$"
+  },
+  {
+    "q": "求由曲线 $y=\\sqrt{x}$ 与直线 $y=x$ 所围平面图形绕 $y$ 轴旋转所得旋转体的体积。",
+    "ref": "$\\dfrac{2\\pi}{15}$\n交点为 $(0,0)$ 与 $(1,1)$，在 $0<x<1$ 上 $\\sqrt{x}>x$。\n用柱壳法：$V=2\\pi\\int_{0}^{1}x\\left(\\sqrt{x}-x\\right)\\mathrm{d}x=2\\pi\\int_{0}^{1}\\left(x^{3/2}-x^{2}\\right)\\mathrm{d}x$。\n$=2\\pi\\left[\\dfrac{2}{5}x^{5/2}-\\dfrac{x^{3}}{3}\\right]_{0}^{1}=2\\pi\\left(\\dfrac25-\\dfrac13\\right)=\\dfrac{2\\pi}{15}$。\n易错提示：绕 $y$ 轴旋转有两种算法：柱壳法（对 $x$ 积分）与垫圈法（对 $y$ 积分）。$y=\\sqrt x$ 反解成 $x=y^{2}$ 也不难，两种都要会，可互相验证。\n【来源】MOCK2 第14题 · 定积分应用",
+    "key": "求交点并确定上下曲线；绕 $y$ 轴用柱壳法 $V=2\\pi\\int x\\cdot h(x)\\mathrm{d}x$；被积函数 $x^{3/2}-x^{2}$；结果 $\\dfrac{2\\pi}{15}$"
+  },
+  {
+    "q": "求函数 $f(x)=x^{3}-3x+1$ 在闭区间 $[-2,2]$ 上的最大值与最小值，并指出取得最值的点。",
+    "ref": "最大值 $3$（在 $x=-1$ 与 $x=2$ 处），最小值 $-1$（在 $x=-2$ 与 $x=1$ 处）。\n$f'(x)=3x^{2}-3=3(x-1)(x+1)$，驻点 $x=\\pm1$，均在 $[-2,2]$ 内。\n计算各候选值：$f(-2)=-1$，$f(-1)=3$，$f(1)=-1$，$f(2)=3$。\n故最大值 $3$（$x=-1$ 与 $x=2$ 处取得），最小值 $-1$（$x=-2$ 与 $x=1$ 处取得）。\n易错提示：闭区间最值只比较「驻点 + 不可导点 + 端点」，不需要判断每个驻点是不是极值。\n【来源】MOCK2 第15题 · 最值",
+    "key": "求导得驻点 $x=\\pm1$；列出驻点与端点共四个候选值；比较得最大值 3、最小值 -1；指出最值点位置"
+  },
+  {
+    "q": "求由曲线 $y=e^{x}$、$x$ 轴以及直线 $x=0$、$x=1$ 所围平面图形绕 $y$ 轴旋转所得旋转体的体积。",
+    "ref": "$2\\pi$\n用柱壳法，壳半径 $x$、壳高 $e^{x}$：$V=2\\pi\\int_{0}^{1}xe^{x}\\,\\mathrm{d}x$。\n$\\int xe^{x}\\mathrm{d}x=(x-1)e^{x}+C$，故 $\\int_{0}^{1}xe^{x}\\mathrm{d}x=\\left[(x-1)e^{x}\\right]_{0}^{1}=0-(-1)=1$。\n$V=2\\pi\\cdot1=2\\pi$。\n易错提示：绕 $y$ 轴且边界由 $x=\\text{常数}$ 给出时（此处 $x=0,1$），柱壳法比反解 $x=\\ln y$ 再对 $y$ 积分省事得多。\n【来源】MOCK3 第14题 · 定积分应用",
+    "key": "判断用柱壳法：$V=2\\pi\\int_{0}^{1}xe^{x}\\mathrm{d}x$；分部积分算 $\\int xe^{x}\\mathrm{d}x=(x-1)e^{x}$；代入上下限得 1，故 $V=2\\pi$"
+  },
+  {
+    "q": "讨论方程 $\\ln x=ax\\ (a>0,\\ x>0)$ 的实根个数，并就 $a$ 的取值分类说明。",
+    "ref": "$0<a<\\dfrac1e$ 时有两个实根；$a=\\dfrac1e$ 时有一个实根 $x=e$；$a>\\dfrac1e$ 时无实根。\n令 $F(x)=\\ln x-ax$，则 $F'(x)=\\dfrac1x-a$，唯一驻点 $x=\\dfrac1a$；$x<\\dfrac1a$ 时 $F'>0$，$x>\\dfrac1a$ 时 $F'<0$，故 $\\dfrac1a$ 为最大值点。\n最大值 $F\\left(\\dfrac1a\\right)=-\\ln a-1$。又 $x\\to0^{+}$ 时 $F\\to-\\infty$，$x\\to+\\infty$ 时 $F\\to-\\infty$。\n当 $-\\ln a-1>0$ 即 $a<\\dfrac1e$ 时，$F$ 在 $\\left(0,\\dfrac1a\\right)$ 与 $\\left(\\dfrac1a,+\\infty\\right)$ 上各有一个零点，共两个实根。\n当 $a=\\dfrac1e$ 时最大值恰为 0，只有一个实根 $x=e$；当 $a>\\dfrac1e$ 时最大值小于 0，无实根。\n易错提示：「方程根的个数」＝把方程移成 $F(x)=0$，画出 $F$ 的形态（单调性 + 极值 + 两端极限），再看水平线 $y=0$ 与图像交几次。\n【来源】MOCK3 第15题 · 导数与函数形态",
+    "key": "构造 $F(x)=\\ln x-ax$，求 $F'(x)=\\dfrac1x-a$ 得唯一驻点 $\\dfrac1a$；判出 $\\dfrac1a$ 是最大值点，最大值为 $-\\ln a-1$；分析两端极限均为 $-\\infty$；按最大值与 0 的大小分三种情形得根数 $2/1/0$"
+  }
+];
+
+
+/* banks/math/app.js */
+
+window.QB_MATH = window.QB_MATH || {};
+/* 数学分析 · 应用题：6 题（由旧版工科数分刷题 App 转换） */
+window.QB_MATH.app = [
+  {
+    "q": "一抛物线 $x=ay^{2}+by+c$ 的轴平行于 $x$ 轴，开口向左且通过原点以及 $(2,1)$。求当它与 $y$ 轴之间的面积为最小时的抛物线方程。",
+    "a": [
+      "x=-4y^2+6y",
+      "$x=-4y^{2}+6y$"
+    ],
+    "e": "过原点得 $c=0$；过 $(2,1)$ 得 $a+b=2$；开口向左得 $a<0$。\n与 $y$ 轴（$x=0$）的交点为 $y=0$ 与 $y=-\\dfrac ba$，面积 $S=\\left|\\int_0^{-b/a}(ay^2+by)dy\\right|=\\left|\\dfrac{b^3}{6a^2}\\right|$。\n代入 $b=2-a$：$S=\\dfrac{(2-a)^3}{6a^2}\\ (a<0)$。\n$S'(a)$ 的符号由 $-a(a+4)(2-a)^2$ 决定，故 $a=-4$ 时 $S$ 取最小值，此时 $b=6$。\n所求抛物线为 $x=-4y^2+6y$。\n易错提示：面积关于参数最值：先用“过点”条件消去参数，把面积写成一元函数。\n【来源】2023A 第5题 · 最值应用"
+  },
+  {
+    "q": "作半径为 $r$ 的球的外切正圆锥，问此圆锥的高 $h$ 为何值时，其体积最小，并求出该最小值。",
+    "a": [
+      "h=4r,V=8πr^3/3",
+      "$h=4r$，$V_{\\min}=\\dfrac{8}{3}\\pi r^{3}$"
+    ],
+    "e": "设圆锥底面半径为 $R$，由轴截面相似：$\\dfrac rR=\\dfrac{\\sqrt{(h-r)^2-r^2}}{h}$，得 $R=\\dfrac{rh}{\\sqrt{h^2-2hr}}$。\n体积 $V(h)=\\dfrac13\\pi R^2h=\\dfrac{\\pi r^2}{3}\\cdot\\dfrac{h^2}{h-2r}$，$h>2r$。\n$V'(h)=\\dfrac{\\pi r^2}{3}\\cdot\\dfrac{h^2-4rh}{(h-2r)^2}=0$ 得 $h=4r$（$h=0$ 舍去），且 $h<4r$ 时 $V'<0$、$h>4r$ 时 $V'>0$，为最小值点。\n$V_{\\min}=V(4r)=\\dfrac{\\pi r^2}{3}\\cdot\\dfrac{16r^2}{2r}=\\dfrac83\\pi r^3$。\n易错提示：外切圆锥问题：先用相似把 $R$ 表示成 $h$ 的函数，再对 $V(h)$ 求最值。\n【来源】2023B 第5题 · 最值应用"
+  },
+  {
+    "q": "设由 $y=\\dfrac1x,\\ y=0,\\ x=1,\\ x=2$ 所围成的曲边梯形被直线 $x=t\\ (1<t<2)$ 分成 $A,B$ 两部分，将 $A,B$ 分别绕直线 $x=t$ 旋转一周，所得旋转体体积分别为 $V_A$ 和 $V_B$，问 $t$ 为何值时，$V_A+V_B$ 最小？",
+    "a": [
+      "√2",
+      "sqrt2",
+      "$t=\\sqrt2$"
+    ],
+    "e": "柱壳法：$V_A=\\int_1^t2\\pi(t-x)\\dfrac{dx}{x}=2\\pi\\left[t\\ln t-t+1\\right]$。\n$V_B=\\int_t^22\\pi(x-t)\\dfrac{dx}{x}=2\\pi\\left[2-t\\ln2-t+t\\ln t\\right]$。\n$V_A+V_B=2\\pi\\left[2t\\ln t-t\\ln2-2t+3\\right]$，$\\dfrac{d}{dt}=2\\pi\\left[2\\ln t-\\ln2\\right]$。\n令导数为 0 得 $2\\ln t=\\ln2$，$t=\\sqrt2$；且 $t<\\sqrt2$ 时导数小于 0、$t>\\sqrt2$ 时大于 0，故为最小值点。\n易错提示：绕 $x=t$ 这种“动轴”旋转，柱壳法半径写成 $|x-t|$，再分别积分。\n【来源】2022A 第5题 · 最值应用"
+  },
+  {
+    "q": "某商品的需求量 $Q=200-2p$（$p$ 为单价，元），总成本 $C=50+4Q$。求使利润最大的单价、需求量及最大利润。",
+    "a": [
+      "$p=52$ 元，$Q=96$ 件，最大利润 $4558$ 元。"
+    ],
+    "e": "利润 $L(p)=pQ-C=p(200-2p)-50-4(200-2p)$。\n化简：$L(p)=-2p^{2}+208p-850$。\n$L'(p)=-4p+208=0$ 得 $p=52$；$L''=-4<0$，故为最大值点。\n此时 $Q=200-2\\times52=96$，$L_{\\max}=-2\\times52^{2}+208\\times52-850=4558$（元）。\n易错提示：经济应用题的得分点在于「建模」：先把目标量写成单变量函数，再求导；别漏掉把 $Q$ 回代成 $p$。\n【来源】MOCK1 第16题 · 最值应用"
+  },
+  {
+    "q": "一扇窗的形状为：下部是宽 $2r$、高 $h$ 的矩形，上部是半径 $r$ 的半圆。若窗框周长 $L$ 固定，问 $r$ 取何值时窗户面积最大？最大面积是多少？",
+    "a": [
+      "$r=\\dfrac{L}{4+\\pi}$，最大面积 $\\dfrac{L^{2}}{2(4+\\pi)}$。"
+    ],
+    "e": "周长：$L=2r+2h+\\pi r$，故 $h=\\dfrac{L-2r-\\pi r}{2}$。\n面积：$S=2rh+\\dfrac{\\pi r^{2}}{2}=r(L-2r-\\pi r)+\\dfrac{\\pi r^{2}}{2}=Lr-2r^{2}-\\dfrac{\\pi r^{2}}{2}$。\n$S'(r)=L-4r-\\pi r=0$ 得 $r=\\dfrac{L}{4+\\pi}$；$S''=-(4+\\pi)<0$，为最大值点。\n代入得 $S_{\\max}=\\dfrac{L^{2}}{2(4+\\pi)}$。\n易错提示：「周长固定求最大面积」是标准消元题：先用约束把两个变量压成一个，再求导；二阶导定号可以用来排除最小值。\n【来源】MOCK2 第16题 · 最值应用"
+  },
+  {
+    "q": "一质点沿直线运动，速度 $v(t)=3t^{2}-6t$（单位：m/s）。求质点在前 $3$ 秒内走过的路程。",
+    "a": [
+      "$8$ m"
+    ],
+    "e": "$v(t)=3t(t-2)$：在 $0<t<2$ 时 $v<0$（向负方向），在 $2<t<3$ 时 $v>0$。\n位移分段：$\\int_{0}^{2}v\\,\\mathrm{d}t=\\left[t^{3}-3t^{2}\\right]_{0}^{2}=8-12=-4$；$\\int_{2}^{3}v\\,\\mathrm{d}t=\\left[t^{3}-3t^{2}\\right]_{2}^{3}=0-(-4)=4$。\n路程 $s=\\left|\\int_{0}^{2}v\\right|+\\int_{2}^{3}v=4+4=8$（m）。\n易错提示：本题陷阱：若直接算 $\\int_0^3 v\\,\\mathrm{d}t$ 得 0，那是位移而不是路程。凡是求路程，先找 $v$ 的零点分段。\n【来源】MOCK3 第16题 · 定积分应用"
+  }
+];
 
 
 /* banks/computer-organization/meta.js */
