@@ -32,7 +32,12 @@
   function getMajor(id) { return majorById[id] || null; }
   function subjectsOfMajor(majorId) {
     var out = [];
-    for (var i = 0; i < subjects.length; i++) if (subjects[i].majorId === majorId) out.push(subjects[i]);
+    var major = majorById[majorId];
+    var courses = major && Array.isArray(major.courses) ? major.courses : [];
+    for (var i = 0; i < courses.length; i++) {
+      var subject = byId[courses[i]];
+      if (subject && subject.majorIds && subject.majorIds.indexOf(majorId) >= 0) out.push(subject);
+    }
     return out;
   }
 
@@ -61,6 +66,9 @@
       color: spec.color || "#2E5A4E",
       intro: spec.intro || "",
       majorId: spec.majorId || "",
+      majorIds: Array.isArray(spec.majorIds) && spec.majorIds.length
+        ? spec.majorIds.slice()
+        : (spec.majorId ? [spec.majorId] : []),
       pending: !!spec.pending,
       note: spec.note || "",
       types: types,

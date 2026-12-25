@@ -4,32 +4,38 @@
     {
       "id": "software-engineering",
       "name": "软件工程",
-      "intro": "当前内置题库所在专业；课程数可继续通过题库插件扩展。",
-      "courses": ["focs", "math"]
+      "intro": "当前内置「计算机科学概论」「数学分析」与公共「英语四级真题」；课程数可继续通过题库插件扩展。",
+      "courses": ["focs", "math", "cet4"]
     },
     {
       "id": "computer-science",
       "name": "计算机科学与技术",
-      "intro": "课程位已预留，等待贡献者通过题库插件导入。",
-      "courses": ["computer-organization"]
+      "intro": "含公共「英语四级真题」题库；专业课程位等待贡献者通过题库插件导入。",
+      "courses": ["computer-organization", "cet4"]
     },
     {
       "id": "artificial-intelligence",
       "name": "人工智能",
-      "intro": "课程位已预留，等待贡献者通过题库插件导入。",
-      "courses": ["machine-learning"]
+      "intro": "含公共「英语四级真题」题库；专业课程位等待贡献者通过题库插件导入。",
+      "courses": ["machine-learning", "cet4"]
     },
     {
       "id": "data-science",
       "name": "数据科学与大数据技术",
-      "intro": "课程位已预留，等待贡献者通过题库插件导入。",
-      "courses": ["probability"]
+      "intro": "含公共「英语四级真题」题库；专业课程位等待贡献者通过题库插件导入。",
+      "courses": ["probability", "cet4"]
     },
     {
       "id": "cyber-security",
       "name": "网络空间安全",
-      "intro": "课程位已预留，等待贡献者通过题库插件导入。",
-      "courses": ["cryptography"]
+      "intro": "含公共「英语四级真题」题库；专业课程位等待贡献者通过题库插件导入。",
+      "courses": ["cryptography", "cet4"]
+    },
+    {
+      "id": "college-english",
+      "name": "大学英语",
+      "intro": "大学英语四级（CET-4）历年真题题库；听力暂未加入；该课程也已作为公共课程加入其他专业。",
+      "courses": ["cet4"]
     }
   ]
 }
