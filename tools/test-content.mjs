@@ -30,6 +30,16 @@ function checkCore(sandbox, label) {
   assert(C.listMajors().length >= 5, `${label}: 专业数应至少有 5 个`);
   assert(C.list().length >= 6, `${label}: 课程数应至少有 6 门`);
   assert(C.subjectsOfMajor("software-engineering").length >= 2, `${label}: 软件工程应至少有 2 门课程`);
+  const shared = C.list().find((item) => Array.isArray(item.majorIds) && item.majorIds.length > 1);
+  if (shared) {
+    for (const majorId of shared.majorIds) {
+      assert(
+        C.subjectsOfMajor(majorId).some((item) => item.id === shared.id),
+        `${label}: 共享课程 ${shared.id} 未出现在专业 ${majorId}`
+      );
+    }
+    assert(C.list().filter((item) => item.id === shared.id).length === 1, `${label}: 共享课程 ${shared.id} 被重复注册`);
+  }
   const focs = C.get("focs");
   assert(focs && focs.majorId === "software-engineering", `${label}: focs 专业归属错误`);
   const counts = ["blank", "choice", "tf", "calc", "essay"].map((key) => C.count("focs", key));

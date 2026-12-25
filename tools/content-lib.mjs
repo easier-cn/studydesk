@@ -192,24 +192,45 @@ export function loadContent() {
   }
 
   const bankById = new Map(banks.map((bank) => [bank.id, bank]));
-  const listedCourses = new Map();
+  const listedByCourse = new Map();
   for (const major of majors) {
     for (const courseId of Array.isArray(major.courses) ? major.courses : []) {
       if (!bankById.has(courseId)) {
         problems.push(`专业 ${major.id}: 课程 ${courseId} 没有对应的 banks/${courseId}/meta.js`);
         continue;
       }
-      if (listedCourses.has(courseId)) problems.push(`课程 ${courseId} 同时出现在专业 ${listedCourses.get(courseId)} 和 ${major.id}`);
-      listedCourses.set(courseId, major.id);
       const bank = bankById.get(courseId);
-      if (bank && bank.meta.majorId !== major.id) {
-        problems.push(`课程 ${courseId}: meta.majorId=${bank.meta.majorId} 与专业 ${major.id} 不一致`);
+      const majorIds = Array.isArray(bank.meta.majorIds) && bank.meta.majorIds.length
+        ? bank.meta.majorIds
+        : [bank.meta.majorId];
+      if (!majorIds.includes(major.id)) {
+        problems.push(`课程 ${courseId}: meta.majorIds 未包含专业 ${major.id}`);
       }
+      if (!listedByCourse.has(courseId)) listedByCourse.set(courseId, []);
+      listedByCourse.get(courseId).push(major.id);
     }
   }
   for (const bank of banks) {
-    if (!listedCourses.has(bank.id)) problems.push(`课程 ${bank.id}: 没有被任何专业列入 courses`);
-    if (!seenMajors.has(bank.meta.majorId)) problems.push(`课程 ${bank.id}: majorId=${bank.meta.majorId} 不存在`);
+    const majorIds = Array.isArray(bank.meta.majorIds) && bank.meta.majorIds.length
+      ? bank.meta.majorIds
+      : [bank.meta.majorId];
+    if (bank.meta.majorIds !== undefined && (!Array.isArray(bank.meta.majorIds) || !bank.meta.majorIds.length)) {
+      problems.push(`课程 ${bank.id}: majorIds 应为非空数组`);
+    }
+    if (!majorIds.includes(bank.meta.majorId)) {
+      problems.push(`课程 ${bank.id}: meta.majorId=${bank.meta.majorId} 必须包含在 majorIds 中`);
+    }
+    for (const majorId of majorIds) {
+      if (!seenMajors.has(majorId)) problems.push(`课程 ${bank.id}: majorId=${majorId} 不存在`);
+    }
+    const listed = listedByCourse.get(bank.id) || [];
+    if (!listed.length) problems.push(`课程 ${bank.id}: 没有被任何专业列入 courses`);
+    for (const majorId of majorIds) {
+      if (!listed.includes(majorId)) problems.push(`课程 ${bank.id}: 没有列入专业 ${majorId} 的 courses`);
+    }
+    for (const majorId of listed) {
+      if (!majorIds.includes(majorId)) problems.push(`课程 ${bank.id}: 出现在专业 ${majorId} 但未列入 majorIds`);
+    }
   }
 
   return { problems, majors, banks };

@@ -491,7 +491,9 @@
     S.subjectId = id;
     S.view = "dashboard";
     var s = subject();
-    if (s.majorId) S.majorId = s.majorId;
+    if (!s.majorIds || s.majorIds.indexOf(S.majorId) < 0) {
+      if (s.majorId) S.majorId = s.majorId;
+    }
     if (S.state && S.state.ui) {
       S.state.ui.majorId = S.majorId;
       S.state.ui.subjectId = id;
@@ -798,7 +800,9 @@
     var ui = S.state.ui || {};
     var savedSubject = ui.subjectId ? C.get(ui.subjectId) : null;
     if (savedSubject) {
-      S.majorId = savedSubject.majorId || (majors[0] && majors[0].id) || null;
+      S.majorId = savedSubject.majorIds && savedSubject.majorIds.indexOf(ui.majorId) >= 0
+        ? ui.majorId
+        : (savedSubject.majorId || (majors[0] && majors[0].id) || null);
     } else if (ui.majorId && C.getMajor(ui.majorId)) {
       S.majorId = ui.majorId;
     } else {

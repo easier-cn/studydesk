@@ -15,7 +15,11 @@ if (result.problems.length) {
 const { majors, banks } = result;
 
 const orderedIds = [];
-for (const major of majors) for (const courseId of major.courses ?? []) orderedIds.push(courseId);
+for (const major of majors) {
+  for (const courseId of major.courses ?? []) {
+    if (!orderedIds.includes(courseId)) orderedIds.push(courseId);
+  }
+}
 for (const bank of banks) if (!orderedIds.includes(bank.id)) orderedIds.push(bank.id);
 const orderedBanks = orderedIds.map((id) => banks.find((bank) => bank.id === id)).filter(Boolean);
 
