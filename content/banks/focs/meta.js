@@ -1,5 +1,5 @@
-/* 科目注册：计算机科学概论（华南理工 全英期末题型，七章）
-   新增科目时照抄本文件改 id / name / types / files 即可，界面会自动出现入口。 */
+/* Course registration: Foundations of Computer Science (SCUT all-English final-exam style, seven chapters).
+   To add a course, copy this file and change id / name / types / files; the UI picks it up automatically. */
 window.STUDY_BANKS = window.STUDY_BANKS || {};
 
 window.STUDY_BANKS.focs = {
@@ -9,7 +9,7 @@ window.STUDY_BANKS.focs = {
   short: "计概",
   edition: "七章 · 全英期末题型",
   color: "#2E5A4E",
-  intro: "按全景图、信息层、硬件层、程序设计层、操作系统层、应用层、通讯层七层铺开，题型对齐全英期末 A 卷：一格一空的填空、四选一、判断、只填结果的计算、配参考答案的简答；只考概念、原理与辨析，不考人名、年代、机型或语言名称。",
+  intro: "按全景图、信息层、硬件层、程序设计层、操作系统层、应用层、通讯层七层铺开，共 400 题；题目、选项、答案与解析均为英文。题型对齐全英期末 A 卷：填空、四选一、判断、只填结果的计算、配参考答案的简答；只考概念、原理与辨析，不考人名、年代、机型或语言名称。",
   files: [
     "banks/focs/blank.js",
     "banks/focs/choice.js",

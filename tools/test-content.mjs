@@ -43,7 +43,7 @@ function checkCore(sandbox, label) {
   const focs = C.get("focs");
   assert(focs && focs.majorId === "software-engineering", `${label}: focs 专业归属错误`);
   const counts = ["blank", "choice", "tf", "calc", "essay"].map((key) => C.count("focs", key));
-  assert(counts.join(",") === "80,110,60,40,30", `${label}: focs 题量错误 ${counts.join(",")}`);
+  assert(counts.join(",") === "100,140,70,50,40", `${label}: focs 题量错误 ${counts.join(",")}`);
   const firstChoice = C.bank("focs", "choice")[0];
   assert(C.judge("focs", "choice", firstChoice, String(firstChoice.a)) === true, `${label}: 选择题判分失败`);
   assert(C.judge("focs", "tf", { a: false }, "F") === true, `${label}: 判断题判分失败`);
