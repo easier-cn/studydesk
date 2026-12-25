@@ -15,6 +15,15 @@ import {
   checkCourseWritable,
   writeCourse,
 } from "./content.js";
+import {
+  OFFICIAL_REPOSITORY,
+  buildCompareUrl,
+  buildGhHead,
+  parseGitHubRepo,
+  parseRepository,
+  sameRepository,
+} from "./pr.js";
+import { ensureGitHubCli } from "./github-cli.js";
 
 export const inject = ["tools"];
 
@@ -67,6 +76,32 @@ function tryGit(repo, args) {
   } catch {
     return null;
   }
+}
+
+function gh(executable, repo, args) {
+  return execFileSync(executable, args, {
+    cwd: repo,
+    encoding: "utf8",
+    maxBuffer: 256 * 1024,
+    windowsHide: true,
+    timeout: 60000,
+    env: { ...process.env, GH_PROMPT_DISABLED: "1" },
+    stdio: ["ignore", "pipe", "pipe"],
+  }).trim();
+}
+
+function resolveBaseRepository(repo, args) {
+  const baseRepoArg = optionalString(args, "baseRepo");
+  if (baseRepoArg) {
+    const parsed = parseRepository(baseRepoArg);
+    if (!parsed) throw new Error("baseRepo 应为 owner/repo 或 GitHub 仓库地址");
+    return parsed;
+  }
+  const remotes = (tryGit(repo, ["remote"]) || "").split(/\r?\n/).filter(Boolean);
+  const upstreamUrl = remotes.includes("upstream")
+    ? tryGit(repo, ["remote", "get-url", "upstream"])
+    : null;
+  return parseGitHubRepo(upstreamUrl) || parseRepository(OFFICIAL_REPOSITORY);
 }
 
 function currentBranch(repo) {
@@ -412,8 +447,135 @@ const submitTool = makeTool({
     return [
       `分支：${branch}；提交：${commit}；${pushMessage}`,
       `题目改动文件：${staged.split("\n").length} 个（content 与两端生成产物）`,
-      "下一步：在 GitHub 上等待共创自动化扫描/合并，或开 PR 审核。",
+      push
+        ? "下一步：调用 studydesk_create_pull_request 创建 PR，或打开 GitHub 自行创建。"
+        : "下一步：先把分支推送到 origin；推送后可调用 studydesk_create_pull_request 创建 PR。",
     ].join("\n");
+  },
+});
+
+const pullRequestTool = makeTool({
+  name: "studydesk_create_pull_request",
+  description:
+    "Create or prepare a GitHub pull request for a branch already pushed to origin. Use after studydesk_submit_branch. By default the PR targets easier-cn/studydesk:main, or the repository configured by the upstream remote. If GitHub CLI (gh) is missing, the plugin automatically downloads and installs the official release with SHA-256 verification. If gh is installed and authenticated, the PR is created automatically; otherwise a compare URL is returned for opening the PR form in a browser. This tool does not fork a repository: clone your own fork so origin points to it.",
+  properties: {
+    repoPath: repoPathProperty,
+    branch: {
+      type: "string",
+      description: "要提交 PR 的分支；省略时使用当前分支。该分支必须已经推送到 origin。",
+    },
+    baseRepo: {
+      type: "string",
+      description: "PR 的目标仓库 owner/repo 或 GitHub 地址；省略时使用 upstream 远程，否则使用 easier-cn/studydesk。",
+    },
+    baseBranch: {
+      type: "string",
+      description: "PR 的目标分支，默认 main。",
+    },
+    title: {
+      type: "string",
+      description: "PR 标题；省略时使用该分支最新提交的标题。",
+    },
+    body: {
+      type: "string",
+      description: "PR 说明。建议写清题目来源与授权、课程/专业 ID、是否新课程和验证结果。",
+    },
+  },
+  async execute(args, exec) {
+    const repo = resolveRepoPath({ args, config: exec.config, ctx: exec.ctx, exec });
+    const originUrl = tryGit(repo, ["remote", "get-url", "origin"]);
+    if (!originUrl) throw new Error("仓库没有 origin 远程；请先克隆自己的 Fork。");
+    const headRepo = parseGitHubRepo(originUrl);
+    if (!headRepo) throw new Error("origin 不是 GitHub 仓库；请把 origin 设置为自己的 Fork。");
+    const baseRepo = resolveBaseRepository(repo, args);
+    const baseBranch = optionalString(args, "baseBranch") || "main";
+    const branch = optionalString(args, "branch") || currentBranch(repo);
+    if (sameRepository(headRepo, baseRepo) && branch === baseBranch) {
+      throw new Error("不能在同一个仓库的同一分支上创建 PR");
+    }
+    if (tryGit(repo, ["rev-parse", "--verify", "--quiet", `refs/heads/${branch}`]) === null) {
+      throw new Error(`本地不存在分支：${branch}`);
+    }
+    const remote = tryGit(repo, ["rev-parse", "--verify", "--quiet", `refs/remotes/origin/${branch}`]);
+    if (!remote) {
+      throw new Error(`origin 还没有分支 ${branch}；请先调用 studydesk_submit_branch 并保持 push=true。`);
+    }
+    const local = tryGit(repo, ["rev-parse", "--verify", "--quiet", `refs/heads/${branch}`]);
+    if (local !== remote) {
+      throw new Error(`本地分支 ${branch} 与 origin/${branch} 不一致；请先推送最新提交。`);
+    }
+    const title =
+      optionalString(args, "title") ||
+      tryGit(repo, ["log", "-1", "--format=%s", branch]) ||
+      "StudyDesk content update";
+    const body =
+      optionalString(args, "body") ||
+      [
+        "本 PR 由 StudyDesk DSH 插件创建。",
+        "",
+        "- 题目来源与授权：",
+        "- 课程 / 专业：",
+        "- 是否新课程：",
+        "- 验证：node tools/validate-content.mjs / node tools/build-content.mjs / node tools/test-content.mjs",
+      ].join("\n");
+    const compareUrl = buildCompareUrl({ baseRepo, baseBranch, headRepo, branch });
+    let ghInfo;
+    try {
+      ghInfo = await ensureGitHubCli();
+    } catch (error) {
+      return [
+        `未自动创建 PR：自动安装 GitHub CLI 失败：${error?.message ?? String(error)}`,
+        `PR 链接：${compareUrl}`,
+        "打开链接确认 base / compare 分支后点击 Create pull request。",
+      ].join("\n");
+    }
+    const installedNote = ghInfo.installed
+      ? `已自动安装 GitHub CLI（${ghInfo.version}）。\n`
+      : "";
+    try {
+      const output = gh(ghInfo.path, repo, [
+        "pr",
+        "create",
+        "--repo",
+        `${baseRepo.owner}/${baseRepo.repo}`,
+        "--base",
+        baseBranch,
+        "--head",
+        buildGhHead({ baseRepo, headRepo, branch }),
+        "--title",
+        title,
+        "--body",
+        body,
+      ]);
+      const createdUrl = output.match(/https:\/\/github\.com\/[^\s]+\/pull\/\d+/)?.[0];
+      return [
+        `${installedNote}${createdUrl ? `PR 已创建：${createdUrl}` : `PR 已创建。\n${output}`}`,
+        `分支：${headRepo.owner}/${headRepo.repo}:${branch} → ${baseRepo.owner}/${baseRepo.repo}:${baseBranch}`,
+      ].join("\n");
+    } catch (error) {
+      const output = `${error?.stdout ?? ""}${error?.stderr ?? ""}`.trim();
+      const existingUrl = output.match(/https:\/\/github\.com\/[^\s]+\/pull\/\d+/)?.[0];
+      if (existingUrl) {
+        return [
+          `PR 已存在：${existingUrl}`,
+          `分支：${headRepo.owner}/${headRepo.repo}:${branch} → ${baseRepo.owner}/${baseRepo.repo}:${baseBranch}`,
+        ].join("\n");
+      }
+      const authMissing = /auth login|GH_TOKEN|not logged/i.test(output);
+      const detail = authMissing
+        ? ghInfo.installed
+          ? `已自动安装 GitHub CLI（${ghInfo.version}），但尚未登录`
+          : "GitHub CLI 已安装，但尚未登录"
+        : `GitHub CLI 创建失败：${output || error?.message || String(error)}`;
+      return [
+        `未自动创建 PR：${detail.split(/\r?\n/).slice(0, 3).join(" ")}`,
+        ...(authMissing
+          ? [`请先运行 gh auth login 完成一次登录（或执行：${ghInfo.path} auth login）。`]
+          : []),
+        `PR 链接：${compareUrl}`,
+        "打开链接确认 base / compare 分支后点击 Create pull request。",
+      ].filter(Boolean).join("\n");
+    }
   },
 });
 
@@ -486,7 +648,7 @@ const pullTool = makeTool({
 });
 
 export function apply(ctx, config) {
-  const tools = [importTool, validateTool, submitTool, checkTool, pullTool].map((definition) => ({
+  const tools = [importTool, validateTool, submitTool, pullRequestTool, checkTool, pullTool].map((definition) => ({
     ...definition,
     async execute(args, exec) {
       // 给 execute 提供插件配置与 Cordis 上下文，不进入模型可见 schema。

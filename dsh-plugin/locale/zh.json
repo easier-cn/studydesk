@@ -1,7 +1,7 @@
 {
   "meta": {
     "title": "学习台题库共创",
-    "description": "用当前配置的模型把题目文档转成题库，校验后提交 GitHub 分支，并检查更新。",
+    "description": "用当前配置的模型把题目文档转成题库，校验后提交 GitHub 分支，创建 PR（缺失时自动安装 GitHub CLI）或给出 PR 链接，并检查更新。",
     "detail": "docs/DETAIL.md"
   }
 }

@@ -1,9 +1,9 @@
 {
   "name": "studydesk-dsh-plugin",
-  "version": "0.1.0",
+  "version": "0.2.0",
   "private": true,
   "type": "module",
-  "description": "StudyDesk co-creation plugin for DeepSeek Harness: document import, content validation, branch submit and update checks.",
+  "description": "StudyDesk co-creation plugin for DeepSeek Harness: document import, content validation, branch submit, pull request creation with automatic GitHub CLI installation, and update checks.",
   "license": "MIT",
   "exports": {
     ".": "./index.js",
@@ -14,6 +14,8 @@
     "index.js",
     "content.js",
     "docx.js",
+    "pr.js",
+    "github-cli.js",
     "cordis.patch.yml",
     "locale/*.json",
     "docs",

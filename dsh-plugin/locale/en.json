@@ -1,7 +1,7 @@
 {
   "meta": {
     "title": "StudyDesk content co-creation",
-    "description": "Import question documents with the configured model, validate content, submit topic branches to GitHub, and check for updates.",
+    "description": "Import question documents with the configured model, validate content, submit topic branches to GitHub, create a PR (auto-installing GitHub CLI when missing) or return a PR link, and check for updates.",
     "detail": "docs/DETAIL.md"
   }
 }

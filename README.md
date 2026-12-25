@@ -12,7 +12,7 @@
 - **题库统一来源**：`content/` 是唯一来源，`tools/build-content.mjs` 生成 PC 与 Android 两端所需的题库文件。
 - **插件化题库格式**：每个课程是一个独立目录与 `meta.js`，入口约定见 [docs/题库格式.md](docs/题库格式.md)。
 - **离线优先**：PC 端数据在 WebView2 本地存储，Android 端在 WebView 本地存储；不联网也能答题。
-- **DSH 插件**：`dsh-plugin/` 提供 DeepSeek/大模型文档转题、校验、GitHub 分支提交与检查更新（安装与用法见该目录 README）。
+- **DSH 插件**：`dsh-plugin/` 提供 DeepSeek/大模型文档转题、校验、GitHub 分支/PR 提交与检查更新；缺少 GitHub CLI 时会自动安装（当前 v0.2.0，安装与用法见该目录 README）。
 - **当前发布**：`releases/学习台-v1.3-win64.zip`（PC）与 `releases/学习台-手机版-v1.5.zip`（Android）；已包含英语四级真题、数学分析题库与离线 KaTeX。
 
 ## 仓库结构

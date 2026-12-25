@@ -14,6 +14,7 @@ DSH（DeepSeek Harness）插件会自动完成：
 2. 校验题库结构与专业/课程归属；
 3. 生成 PC 与 Android 需要的题库产物；
 4. 创建工作分支、提交并推送到 GitHub。
+5. 在 Fork 工作流中创建 PR；缺少 GitHub CLI 时插件会自动安装，首次使用前需要完成一次 `gh auth login`。
 
 插件目录在 `dsh-plugin/`，安装和配置见该目录 README。**不要把 API Key、签名口令或个人绝对路径写进仓库。**
 
